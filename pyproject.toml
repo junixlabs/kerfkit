@@ -38,6 +38,7 @@ dev = ["pytest>=8", "ezdxf>=1.1", "pyserial>=3.5"]
 [project.scripts]
 kerfkit = "kerfkit.cli:main"
 kerfkit-mcp = "kerfkit.mcp_server:main"
+kerfkit-pilot-mcp = "kerfkit.pilot.mcp_server:main"
 
 [project.urls]
 Homepage = "https://fit.thejunix.com/kerfkit"

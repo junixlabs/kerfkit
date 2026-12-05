@@ -28,5 +28,10 @@ jobs:
         run: |
           kerfkit pilot read --port sim
           kerfkit pilot explain --port sim --profile falcon-a1
+          kerfkit pilot doctor --port sim --profile falcon-a1 || test $? -eq 1
+          kerfkit pilot grid --powers 20,40 --speeds 1000,2000 --s-max 1000 -o /tmp/grid --kerf-sheet 3
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | kerfkit-pilot-mcp | grep -q run_doctor
+          ! (printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | kerfkit-mcp | grep -q run_doctor)
+          python scripts/gen_pilot_tool_docs.py --check
       - name: Skills and commands match the CLI and MCP tools
         run: python scripts/check_docs_fresh.py

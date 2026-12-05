@@ -92,6 +92,46 @@ def cmd_read(args) -> int:
     return 0
 
 
+def cmd_doctor(args) -> int:
+    from .doctor import format_report, run_doctor
+    rep = run_doctor(port=args.port, profile=args.profile)
+    if args.json:
+        _print(rep, True)
+    else:
+        print(format_report(rep))
+    return 1 if rep["summary"]["fail"] else 0
+
+
+def _floats(text: str) -> list[float]:
+    return [float(x) for x in text.replace(";", ",").split(",") if x.strip()]
+
+
+def cmd_grid(args) -> int:
+    from .testgrid import generate_test_grid
+    res = generate_test_grid(_floats(args.powers), _floats(args.speeds), s_max=args.s_max, cell_mm=args.cell,
+                             gap_mm=args.gap, mode=args.mode, line_interval_mm=args.interval, passes=args.passes,
+                             kerf_sheet_thickness_mm=args.kerf_sheet)
+    base = args.output
+    with open(base + ".gcode", "w", encoding="utf-8") as fh:
+        fh.write(res["gcode"])
+    with open(base + ".svg", "w", encoding="utf-8") as fh:
+        fh.write(res["svg"])
+    written = [base + ".gcode", base + ".svg"]
+    if "kerf_sheet_svg" in res:
+        with open(base + "-kerf.svg", "w", encoding="utf-8") as fh:
+            fh.write(res["kerf_sheet_svg"])
+        written.append(base + "-kerf.svg")
+    s = res["summary"]
+    print(f"{s['cells']} cells, {s['size_mm'][0]} x {s['size_mm'][1]} mm. Wrote: {', '.join(written)}")
+    print("Nothing was sent to a machine. Stay with the machine while the grid runs.")
+    return 0
+
+
+def cmd_mcp(args) -> int:
+    from .mcp_server import main as mcp_main
+    return mcp_main(args.rest)
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="kerfkit pilot", description=__doc__)
     ap.add_argument("--version", action="version", version=f"kerfkit pilot {__version__}")
@@ -113,6 +153,31 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--profile", default=None, help="machine profile, e.g. falcon-a1")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_explain)
+
+    p = sub.add_parser("doctor", help="full read-only setup check with next steps")
+    p.add_argument("--port", help="serial port or 'sim' (default: the only USB serial port)")
+    p.add_argument("--profile", default=None, help="machine profile, e.g. falcon-a1")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_doctor)
+
+    p = sub.add_parser("grid", help="write a power x speed test grid (G-code + SVG); sends nothing")
+    p.add_argument("--powers", required=True, help="column powers in percent of $30, e.g. 20,30,40")
+    p.add_argument("--speeds", required=True, help="row speeds in mm/min, e.g. 1000,2000,3000")
+    p.add_argument("--s-max", type=float, required=True, help="the machine's $30")
+    p.add_argument("--mode", choices=["fill", "outline"], default="fill")
+    p.add_argument("--cell", type=float, default=10.0, help="cell size mm (default 10)")
+    p.add_argument("--gap", type=float, default=3.0, help="gap mm (default 3)")
+    p.add_argument("--interval", type=float, default=0.2, help="fill line interval mm (default 0.2)")
+    p.add_argument("--passes", type=int, default=1)
+    p.add_argument("--kerf-sheet", type=float, default=None, help="also write kerfkit's kerf test sheet for this "
+                                                                  "thickness (mm)")
+    p.add_argument("-o", "--output", default="test-grid", help="output path without extension")
+    p.set_defaults(fn=cmd_grid)
+
+    p = sub.add_parser("mcp", help="run the MCP server on stdio (read-only unless flags say otherwise)",
+                       add_help=False)
+    p.add_argument("rest", nargs=argparse.REMAINDER)
+    p.set_defaults(fn=cmd_mcp)
     return ap
 
 

@@ -9,6 +9,12 @@ All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
   USB serial transport, a GRBL simulator (`--port sim`), a safety gate that only lets the read-only allowlist reach
   the machine, and a JSON-lines log of every byte. Creality Falcon A1 10W profile with sourced facts only. The
   default `kerfkit-mcp` server is unchanged. See [PILOT.md](PILOT.md).
+- `kerfkit pilot doctor`: port and driver, firmware, alarm, `$32`, `$30`/`$31`, homing and soft limits, work area
+  against `$130`/`$131`, door reporting, then origin/framing, focus, air assist and first-job guidance.
+- `kerfkit pilot grid`: power x speed test grid as G-code and SVG, with the slot gauge and kerf square.
+- `kerfkit-pilot-mcp`: a separate, read-only MCP server (`list_ports`, `connect`, `status`, `read_settings`,
+  `explain_settings`, `run_doctor`, `generate_test_grid`). Its tool reference in PILOT.md is generated from the
+  server code and checked in CI.
 
 ## 0.1.5 - 2026-12-06
 

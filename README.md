@@ -185,8 +185,9 @@ default install or the default `kerfkit-mcp` server.
 
 ```bash
 pip install "kerfkit[pilot] @ git+https://github.com/junixlabs/kerfkit"
-kerfkit pilot read --port sim                    # built-in simulator, no machine needed
-kerfkit pilot explain --port /dev/ttyUSB0 --profile falcon-a1
+kerfkit pilot doctor --port sim --profile falcon-a1    # built-in simulator, no machine needed
+kerfkit pilot doctor --port /dev/ttyUSB0 --profile falcon-a1
+claude mcp add kerfkit-pilot -- kerfkit-pilot-mcp      # separate, read-only MCP server for the assistant
 ```
 
 **Safety model:** read-only by default, enforced by an allowlist in code (only `$$ $I $# $G $N` and status /

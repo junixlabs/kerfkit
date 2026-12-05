@@ -144,6 +144,8 @@ class GrblLink:
                 raise LinkTimeout(f"no answer to {line!r} within {timeout or self.timeout:g} s") from None
             if kind == "lost":
                 raise TransportLost(payload)
+            if kind == "cancelled":
+                raise LinkTimeout(f"{line!r} cancelled: {payload}")
             if kind == "error":
                 raise GrblError(line, payload)
             return lines
@@ -180,6 +182,10 @@ class GrblLink:
 
     def startup_lines(self) -> dict:
         return P.parse_startup_lines(self.command("$N"))
+
+    def cancel_pending(self, reason: str) -> None:
+        """Wake a command waiting for ok (after a stop, GRBL drops its buffer and never answers)."""
+        self._responses.put(("cancelled", reason, []))
 
     # --- stopping (always allowed) ---------------------------------------------------------------------------------
     def emergency_stop(self, reason: str = "") -> None:

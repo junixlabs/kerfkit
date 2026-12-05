@@ -1,6 +1,8 @@
 """kerfkit pilot MCP server (stdio, JSON-RPC 2.0, one message per line).
 
     kerfkit-pilot-mcp                       read-only tools (default)
+    kerfkit-pilot-mcp --enable-frame        + frame_job (laser-off framing moves)
+    kerfkit-pilot-mcp --enable-run          + frame_job and run_job (needs a person at the machine-side console)
 
 Tool names, descriptions and schemas live in TOOLS below and nowhere else: docs/TOOLS.md and the README tool table
 are generated from them (scripts/gen_tool_docs.py), and CI fails when the docs drift.
@@ -13,7 +15,9 @@ from __future__ import annotations
 import json
 import os
 import sys
+import signal
 import threading
+import time
 import traceback
 from dataclasses import dataclass, field
 from typing import Callable
@@ -24,10 +28,16 @@ from .grbl import protocol as P
 from .grbl.codes import explain_alarm
 from .grbl.settings import explain_settings
 from .profiles import PROFILES, get_profile
+from .confirm import ConfirmBroker, ConsoleServer
+from .job.controller import JobController, RunRefused
+from .profiles import Caps
 from .safety.audit import AuditLog
 from .transport.serial import list_ports
 
 PROTOCOL = "2025-06-18"
+# Run caps when the owner passes no flags. MocMakes defaults for first sessions, not manufacturer values.
+DEFAULT_CAPS = Caps(max_power_percent=60.0, max_minutes=10.0, frame_freshness_minutes=10.0,
+                    confirm_valid_seconds=120.0, source="kerfkit-pilot-mcp defaults")
 SUPPORTED = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 
@@ -60,7 +70,7 @@ def _n(desc, **kw):
 
 
 # Server modes, in the order the docs list them: (label, PilotServer kwargs).
-MODES = (("read-only", {}), ("--enable-frame", {"enable_frame": True}), ("--enable-run", {"enable_run": True}))
+MODES = (("default (read-only)", {}), ("--enable-frame", {"enable_frame": True}), ("--enable-run", {"enable_run": True}))
 
 PROFILE_DESC = "Machine profile: " + ", ".join(sorted(PROFILES)) + " (aliases: falcon-a1, generic). Default generic."
 
@@ -69,18 +79,30 @@ class PilotServer:
     """Holds at most one machine connection. All machine access goes through GrblLink and its safety gate."""
 
     def __init__(self, enable_frame: bool = False, enable_run: bool = False, allow_frame_dot: bool = False,
-                 caps: dict | None = None, audit: AuditLog | None = None, transport_factory=None,
-                 out_dir: str | None = None):
+                 caps: Caps | None = None, audit: AuditLog | None = None, transport_factory=None,
+                 out_dir: str | None = None, start_console: bool | None = None, frame_feed: float = 3000.0,
+                 watchdog_period: float = 0.2, stale_after: float = 1.0):
         self.enable_run = enable_run
         self.enable_frame = enable_frame or enable_run
         self.allow_frame_dot = allow_frame_dot
-        self.cap_overrides = caps or {}
         self.audit = audit
         self.transport_factory = transport_factory
         self.out_dir = out_dir or os.getcwd()
         self.link = None
         self.profile = get_profile(None)
         self.lock = threading.RLock()
+        self.caps = caps or DEFAULT_CAPS
+        self.broker = None
+        self.console = None
+        self.controller = None
+        if self.enable_run:
+            self.broker = ConfirmBroker(valid_seconds=self.caps.confirm_valid_seconds, audit=None)
+        if self.enable_frame:
+            self.controller = JobController(self, self.caps, broker=self.broker, allow_frame_dot=allow_frame_dot,
+                                            frame_feed=frame_feed, watchdog_period=watchdog_period,
+                                            stale_after=stale_after)
+        if self.enable_run and (start_console if start_console is not None else True):
+            self.console = ConsoleServer(self.broker, stop_cb=self.stop_job, state_cb=self.job_state)
         self.tools = [t for t in build_tools(self) if self._tool_enabled(t)]
         self._by_name = {t.name: t for t in self.tools}
 
@@ -107,6 +129,9 @@ class PilotServer:
             transport = self.transport_factory(port) if self.transport_factory else None
             kw = {"baud": int(baud)} if baud else {}
             self.link = open_link(port, audit=self._audit(), transport=transport, gate=self._make_gate(), **kw)
+            if self.broker is not None:
+                self.broker.audit = self.audit
+                self.broker.door_cycle = self._door_cycle if self.profile.door_reports_in_status else None
             snap = snapshot(self.link)
             bi = snap.get("build_info")
             st = snap.get("status")
@@ -118,6 +143,36 @@ class PilotServer:
     def _make_gate(self):
         from .safety.gate import Gate
         return Gate(self._audit())
+
+    def _door_cycle(self, timeout: float) -> bool:
+        """Wait for the lid to be opened and closed again (only used when the profile says Door is reported)."""
+        link = self.need_link()
+        deadline = time.monotonic() + timeout
+        seen_open = False
+        while time.monotonic() < deadline:
+            try:
+                st = link.status(timeout=1.0)
+            except Exception:
+                return False
+            if st.door_open:
+                seen_open = True
+            elif seen_open:
+                return True
+            time.sleep(0.2)
+        return False
+
+    def job_state(self) -> dict | None:
+        return self.controller.state() if self.controller is not None else None
+
+    def stop_job(self, reason: str = "stop requested") -> dict:
+        if self.controller is not None:
+            return self.controller.stop(reason)
+        if self.link is not None:
+            self.link.emergency_stop(reason)
+        return {"stopped": True, "reason": reason, "sent": ["feed hold (!)", "soft reset (0x18)"]}
+
+    def extra_tools(self) -> list:
+        return job_tools(self)
 
     def disconnect(self) -> None:
         with self.lock:
@@ -198,6 +253,12 @@ class PilotServer:
         return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"method not found: {method}"}}
 
     def shutdown(self, reason: str = "server stopping") -> None:
+        if self.controller is not None and self.controller._busy():
+            self.controller.stop(reason)
+            self.controller.wait(5.0)
+        if self.console is not None:
+            self.console.close()
+            self.console = None
         self.disconnect()
 
 
@@ -233,8 +294,9 @@ def build_tools(server: PilotServer) -> list[Tool]:
         out = {"status": st.as_dict()}
         if st.alarm and link.last_alarm is not None:
             out["alarm"] = explain_alarm(link.last_alarm, "falcon-a1" if "falcon-a1" in server.profile.id else None)
-        if hasattr(server, "job_state"):
-            out["job"] = server.job_state()
+        job = server.job_state()
+        if job is not None:
+            out["job"] = job
         return out
 
     def t_read_settings(a):
@@ -365,6 +427,49 @@ def build_tools(server: PilotServer) -> list[Tool]:
     return tools
 
 
+def job_tools(server: PilotServer) -> list:
+    def t_frame(a):
+        try:
+            return server.controller.frame(a["path"], a.get("dot_percent", 0.0), a.get("feed_mm_min"))
+        except RunRefused as exc:
+            raise RuntimeError(str(exc)) from None
+
+    def t_run(a):
+        try:
+            return server.controller.run(a["path"], a.get("material"))
+        except RunRefused as exc:
+            raise RuntimeError(str(exc)) from None
+
+    def t_stop(a):
+        return server.stop_job("stop requested by the assistant")
+
+    return [
+        Tool("stop",
+             "Stop the machine now: feed hold, then soft reset. Always available, in every mode, and always safe to "
+             "call. Use it the moment anything looks wrong.",
+             handler=t_stop, read_only=False),
+        Tool("frame_job",
+             "Trace the bounding box of a G-code job with the laser OFF (M5, S0 on every move) so the person can "
+             "see where it will land. Refuses unless the machine is Idle with the lid closed and the box fits "
+             "$130/$131. A framed job hash stays valid for a few minutes; run_job needs it.",
+             {"path": _s("Path to the .gcode / .nc file."),
+              "dot_percent": _n("Dim positioning dot in percent of $30, at most 1. Only if the owner started the "
+                                "server with --allow-frame-dot; default 0 (laser off)."),
+              "feed_mm_min": _n("Framing speed in mm/min (default set at server start).")},
+             ("path",), requires="frame", read_only=False, handler=t_frame),
+        Tool("run_job",
+             "Run a G-code job on the laser. Only exists when the owner started the server with --enable-run. "
+             "Refuses unless: this exact file was framed recently, a person confirmed this exact job on the "
+             "machine-side console (`kerfkit pilot console`, one-time code shown only there), peak power and "
+             "estimated time are within the caps, laser mode is on, M4 only, it fits the machine, and the machine "
+             "is Idle with the lid closed. The first call registers the job for confirmation and is refused; call "
+             "again after the person confirms. You cannot confirm on their behalf.",
+             {"path": _s("Path to the .gcode / .nc file (the same one you framed)."),
+              "material": _s("What is being cut or engraved, e.g. '3 mm birch plywood'. PVC/vinyl are refused.")},
+             ("path",), requires="run", read_only=False, handler=t_run),
+    ]
+
+
 def serve(server: PilotServer, stdin=None, stdout=None) -> None:
     stdin = stdin or sys.stdin
     stdout = stdout or sys.stdout
@@ -394,8 +499,44 @@ def serve(server: PilotServer, stdin=None, stdout=None) -> None:
 
 def main(argv=None) -> int:
     import argparse
-    ap = argparse.ArgumentParser(prog="kerfkit-pilot-mcp", description="MCP server (stdio). Read-only by default.")
+    ap = argparse.ArgumentParser(prog="kerfkit-pilot-mcp", description="kerfkit pilot MCP server (stdio). Read-only "
+                                 "unless the machine owner passes the flags below.")
     ap.add_argument("--out-dir", help="where generated files go (default: current directory)")
+    ap.add_argument("--enable-frame", action="store_true", help="allow frame_job: laser-off framing moves")
+    ap.add_argument("--enable-run", action="store_true",
+                    help="allow run_job (implies --enable-frame). Every job still needs a fresh frame and a "
+                         "confirmation typed by a person in `kerfkit pilot console`")
+    ap.add_argument("--allow-frame-dot", action="store_true", help="allow a framing dot of at most 1 %% of $30")
+    ap.add_argument("--max-power-percent", type=float, default=DEFAULT_CAPS.max_power_percent,
+                    help="peak power cap in %% of $30 (default %(default)g; a machine profile may set a lower one)")
+    ap.add_argument("--max-minutes", type=float, default=DEFAULT_CAPS.max_minutes,
+                    help="estimated job time cap (default %(default)g)")
+    ap.add_argument("--frame-valid-minutes", type=float, default=DEFAULT_CAPS.frame_freshness_minutes,
+                    help="how long a frame counts for run_job (default %(default)g)")
+    ap.add_argument("--frame-feed", type=float, default=3000.0, help="framing speed mm/min (default %(default)g)")
     args = ap.parse_args(argv)
-    serve(PilotServer(out_dir=args.out_dir))
+    for name in ("max_power_percent", "max_minutes", "frame_valid_minutes", "frame_feed"):
+        v = getattr(args, name)
+        if not v > 0:
+            ap.error(f"--{name.replace('_', '-')} must be > 0")
+    if args.max_power_percent > 100:
+        ap.error("--max-power-percent must be at most 100")
+    caps = Caps(max_power_percent=args.max_power_percent, max_minutes=args.max_minutes,
+                frame_freshness_minutes=args.frame_valid_minutes, confirm_valid_seconds=120.0,
+                source="kerfkit-pilot-mcp command line")
+    server = PilotServer(enable_frame=args.enable_frame, enable_run=args.enable_run,
+                         allow_frame_dot=args.allow_frame_dot, caps=caps, out_dir=args.out_dir,
+                         frame_feed=args.frame_feed)
+    if args.enable_run:
+        print("kerfkit-pilot-mcp: run mode enabled. Jobs need a person at `kerfkit pilot console`.", file=sys.stderr)
+
+    def on_signal(signum, frame):
+        server.shutdown(f"signal {signum}")
+        raise SystemExit(130)
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            signal.signal(sig, on_signal)
+        except (ValueError, OSError):  # pragma: no cover - not in the main thread / platform without it
+            pass
+    serve(server)
     return 0

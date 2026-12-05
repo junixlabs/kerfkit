@@ -192,7 +192,10 @@ claude mcp add kerfkit-pilot -- kerfkit-pilot-mcp      # separate, read-only MCP
 
 **Safety model:** read-only by default, enforced by an allowlist in code (only `$$ $I $# $G $N` and status /
 feed-hold / reset reach the machine); settings are never written, only suggested; stopping is always allowed,
-starting never happens by itself; every line sent is logged. kerfkit is not a safety function: your machine's
+starting never happens by itself; running a job is off unless the owner starts the server with `--enable-run`, and
+then needs a laser-off frame of that exact file plus a one-time code typed by a person at the machine
+(`kerfkit pilot console`), within power and time caps, under a watchdog; every line sent is logged. kerfkit is not a
+safety function: your machine's
 interlocks and emergency stop are, so never bypass them and never leave a running laser. Details:
 [PILOT.md](PILOT.md).
 

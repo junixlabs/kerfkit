@@ -45,6 +45,9 @@ class FakeGrbl:
         self.errors_on: dict[str, int] = {}
         self.silent = False
         self.lost = False
+        self.ok_delay = 0.0          # > 0: G-code lines are acknowledged after this delay and the state is Run
+        self._pending_ok = 0
+        self._epoch = 0
         self._partial = ""
         self._out: deque[str] = deque()
         self._cv = threading.Condition()
@@ -147,6 +150,8 @@ class FakeGrbl:
                 self.state, self.substate = "Run", None
         elif name == "reset":
             moving = self.state in ("Run", "Hold", "Jog")
+            self._epoch += 1
+            self._pending_ok = 0
             self.spindle, self.S = "M5", 0.0
             self._partial = ""
             if moving:
@@ -155,6 +160,15 @@ class FakeGrbl:
             elif self.state != "Alarm":
                 self.state, self.substate = "Idle", None
             self._emit_locked(self.banner_line)
+
+    def _delayed_ok(self, epoch: int) -> None:
+        with self._cv:
+            if epoch != self._epoch or self.lost:
+                return
+            self._pending_ok -= 1
+            self._emit_locked("ok")
+            if self._pending_ok <= 0 and self.state == "Run":
+                self.state = "Idle"
 
     def _fmt(self, k: int, v) -> str:
         return f"${k}={float(v):.3f}" if k in _FLOAT_KEYS else f"${k}={int(v)}"
@@ -176,7 +190,13 @@ class FakeGrbl:
             self._emit_locked("error:9")
             return
         self._gcode(line)
-        self._emit_locked("ok")
+        if self.ok_delay > 0:
+            self._pending_ok += 1
+            if self.state == "Idle":
+                self.state = "Run"
+            threading.Timer(self.ok_delay, self._delayed_ok, args=(self._epoch,)).start()
+        else:
+            self._emit_locked("ok")
 
     def _system(self, line: str) -> None:
         out = []

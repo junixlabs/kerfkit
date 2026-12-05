@@ -5,7 +5,7 @@ from kerfkit.pilot.mcp_server import PilotServer, serve
 from kerfkit.pilot.transport.fake import FakeGrbl
 
 READ_ONLY_TOOLS = {"list_ports", "connect", "status", "read_settings", "explain_settings", "run_doctor",
-                   "generate_test_grid"}
+                   "generate_test_grid", "stop"}
 
 
 def rpc(server, method, params=None, mid=1):
@@ -37,7 +37,7 @@ def test_initialize_and_list_read_only():
     assert names == READ_ONLY_TOOLS
     for t in rpc(s, "tools/list")["result"]["tools"]:
         assert t["description"] and t["inputSchema"]["additionalProperties"] is False
-        assert t["annotations"]["readOnlyHint"] is True
+        assert t["annotations"]["readOnlyHint"] is (t["name"] != "stop")
 
 
 def test_connect_status_settings_explain_doctor(tmp_path):

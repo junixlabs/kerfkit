@@ -1,0 +1,17 @@
+# Rayforge add-on manifest (format: https://github.com/barebaric/rayforge-addon-template).
+# Skeleton only: not published to the Rayforge add-on registry yet.
+name: "kerfkit_setup_doctor"
+display_name: "kerfkit Setup Doctor"
+description: "Reads your GRBL laser through Rayforge's connection and explains what to fix in its setup, read-only."
+# Must match the plugin API version Rayforge expects; 15 is what the add-on template declared on 2026-12-06.
+api_version: 15
+depends:
+  - rayforge>=0.27.0
+author:
+  name: "MocMakes"
+  email: "moc@thejunix.com"
+license:
+  name: "MIT"
+provides:
+  backend: "kerfkit_setup_doctor.backend"
+  frontend: "kerfkit_setup_doctor.frontend"

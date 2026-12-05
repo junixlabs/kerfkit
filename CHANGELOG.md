@@ -15,6 +15,10 @@ All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
 - `kerfkit-pilot-mcp`: a separate, read-only MCP server (`list_ports`, `connect`, `status`, `read_settings`,
   `explain_settings`, `run_doctor`, `generate_test_grid`). Its tool reference in PILOT.md is generated from the
   server code and checked in CI.
+- Gated job path (off by default): `frame_job` traces a job's outline with the laser off (`--enable-frame`);
+  `run_job` exists only with `--enable-run` and refuses unless this exact file was framed recently, a person typed
+  the one-time code shown on `kerfkit pilot console`, and power/time are within the caps. A watchdog sends feed hold
+  and reset on lost status, lost connection, alarm or door; `stop` is always available; every line is logged.
 
 ## 0.1.5 - 2026-12-06
 

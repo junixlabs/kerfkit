@@ -127,6 +127,11 @@ def cmd_grid(args) -> int:
     return 0
 
 
+def cmd_console(args) -> int:
+    from .confirm import run_console
+    return run_console(wait_minutes=args.wait)
+
+
 def cmd_mcp(args) -> int:
     from .mcp_server import main as mcp_main
     return mcp_main(args.rest)
@@ -173,6 +178,11 @@ def build_parser() -> argparse.ArgumentParser:
                                                                   "thickness (mm)")
     p.add_argument("-o", "--output", default="test-grid", help="output path without extension")
     p.set_defaults(fn=cmd_grid)
+
+    p = sub.add_parser("console", help="machine-side console: confirm a job by typing the one-time code it shows, "
+                                       "Ctrl-C stops a running job. Run it yourself, next to the machine")
+    p.add_argument("--wait", type=float, default=30.0, help="minutes to wait for a job (default 30)")
+    p.set_defaults(fn=cmd_console)
 
     p = sub.add_parser("mcp", help="run the MCP server on stdio (read-only unless flags say otherwise)",
                        add_help=False)

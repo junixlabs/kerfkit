@@ -4,6 +4,12 @@ All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+- Three new skills. `laser-settings`: starting power, speed, passes and air assist from `settings-db.json`, published
+  values with a source URL and confidence for every row (diode 5/10/20 W, CO2 40/60 W; plywood, basswood, MDF,
+  cardstock, acrylic, leather, cork; cut, score, engrave), a `lookup.py` filter, and the test-grid workflow
+  (kerfkit pilot `generate_test_grid`, `kerfkit testsheet`). `test-cut-coach`: reads a test cut from a description or
+  caliper readings and changes one thing at a time. `product-finish`: a 13-step checklist from brief to launch with
+  pass criteria. Plugin evals for all three.
 - New opt-in `kerfkit pilot` (beta, `pip install "kerfkit[pilot]"`): read-only GRBL 1.1 core for diode lasers.
   Parses status / `$$` / `$I` / `$#` / `$G` / `$N`, explains alarms, errors and every `$` setting in plain words,
   USB serial transport, a GRBL simulator (`--port sim`), a safety gate that only lets the read-only allowlist reach

@@ -174,6 +174,12 @@ claude mcp add kerfkit -- uvx --with ezdxf --from git+https://github.com/junixla
 **Skill only:** copy [`skills/kerfkit/`](skills/kerfkit/SKILL.md) into `~/.claude/skills/`. It teaches the assistant
 the workflow (check → fix → re-check → slot width → test cut) and the formulas, and uses the CLI.
 
+The plugin also carries three skills for getting a cut right and a product finished:
+[`laser-settings`](skills/laser-settings/SKILL.md) (starting power, speed and passes from published, sourced tables
+for diode 5/10/20 W and CO2 40/60 W, then a test grid), [`test-cut-coach`](skills/test-cut-coach/SKILL.md) (reads a
+test cut and says what to change next) and [`product-finish`](skills/product-finish/SKILL.md) (a 13-step checklist
+from design to a product page, scored).
+
 Then ask things like *"check ~/Downloads/box.svg for my 3 mm ply, kerf 0.15"* or *"make me a slot gauge for 6 mm
 MDF"*.
 

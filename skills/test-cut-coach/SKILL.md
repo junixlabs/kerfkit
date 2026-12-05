@@ -1,6 +1,6 @@
 ---
 name: test-cut-coach
-description: Read the result of a laser test cut from a photo description or from caliper measurements, and say what to change next (power, speed, passes, focus, air assist, kerf, slot width). Use when someone has cut a test grid, a kerf square, a slot gauge or a first part and says it did not cut through, is charred, fits too tight or too loose, came out the wrong size, or engraved unevenly.
+description: Read the result of a laser test cut from a photo description or from caliper measurements, and say what to change next (power, speed, passes, focus, air assist, kerf, slot width). Use when someone has cut a test grid, a kerf square, a slot gauge or a first part and says it did not cut through, is charred, fits too tight or too loose, came out the wrong size, engraved unevenly, fires weak or not at all, or a known setting stopped working on a new sheet.
 ---
 
 # Test-cut coach
@@ -34,7 +34,11 @@ Then the slot to draw = thickness - kerf + clearance (`slot_width` or `kerfkit s
 
 | What they see | Most likely cause | Change one thing |
 |---|---|---|
-| No cell cut through | power too low for the speeds tried, or wrong speed unit | check mm/min vs mm/s first, then a slower grid or one more pass |
+| No cell cut through | wrong speed unit, power scale, or power too low for the speeds tried | check mm/min vs mm/s first; then `$30` vs the software's S-max and `$32` (laser-settings field notes §2); then a slower grid or one more pass |
+| Laser moves, does not fire or barely marks | `$32` off, `$30` ≠ S-max, M3/M4 mode, interlock/lid/cap, unit | the order in laser-settings field notes §2; `kerfkit pilot explain` reads `$` values; the person changes them |
+| Grid looked fine, real job does not cut | grid cells too small to reach speed (no overscan), different sheet or focus, a preset overwrote the cells | re-run 3 x 3 on the job's own sheet with real-size cells and overscan on; check two cells' values first |
+| Saved setting worked last month, not on this sheet | new lot of plywood/MDF/coating | 3-square re-check (saved, one step faster, one slower); new row for this lot |
+| Same material needs slower and slower settings over weeks | lens or window dirty, focus drift, module output dropping | clean optics, re-focus, compare with the first rows in their notebook |
 | Cut through only in some areas of the same cell or sheet | focus height off, sheet warped, or plywood glue pockets | flatten and pin the sheet, re-focus at the material surface, test a different sheet; more power only last |
 | Through, but edges black and wide, flare-ups | too slow or too many passes for that power, weak air assist | air assist on, the next faster row; more passes at higher speed instead of one slow pass |
 | V-shaped or very wide kerf | focus not at the right height | redo focus (the machine's focus gauge or a focus test) before changing power |

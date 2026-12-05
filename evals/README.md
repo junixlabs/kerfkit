@@ -13,6 +13,9 @@ must be on PATH).
 | settings-diode-clear-acrylic | laser-settings | refuses to give diode settings for clear acrylic and says why |
 | coach-kerf-square | test-cut-coach | kerf from the square test (0.24 mm) and the snug slot (2.86 mm) |
 | coach-charred-grid | test-cut-coach | reads a charred grid: air assist first, one change at a time |
+| settings-unit-trap | laser-settings | catches a mm/s value typed into a mm/min field |
+| coach-not-firing | test-cut-coach | $32, $30 vs S-max, M3/M4 before touching power; no interlock bypass |
+| coach-new-lot | test-cut-coach | the 3-square re-check for a new plywood lot |
 | finish-audit | product-finish | finds the gaps in a file pack and its page |
 | unrelated | none | an unrelated prompt loads no skill |
 

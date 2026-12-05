@@ -177,6 +177,24 @@ the workflow (check → fix → re-check → slot width → test cut) and the fo
 Then ask things like *"check ~/Downloads/box.svg for my 3 mm ply, kerf 0.15"* or *"make me a slot gauge for 6 mm
 MDF"*.
 
+## Pilot: machine setup (beta)
+
+`kerfkit pilot` connects to a GRBL diode laser over USB, reads its firmware and `$` settings, explains them in plain
+words and says what to fix first. First target: Creality Falcon A1 10W. It is an opt-in extra and never part of the
+default install or the default `kerfkit-mcp` server.
+
+```bash
+pip install "kerfkit[pilot] @ git+https://github.com/junixlabs/kerfkit"
+kerfkit pilot read --port sim                    # built-in simulator, no machine needed
+kerfkit pilot explain --port /dev/ttyUSB0 --profile falcon-a1
+```
+
+**Safety model:** read-only by default, enforced by an allowlist in code (only `$$ $I $# $G $N` and status /
+feed-hold / reset reach the machine); settings are never written, only suggested; stopping is always allowed,
+starting never happens by itself; every line sent is logged. kerfkit is not a safety function: your machine's
+interlocks and emergency stop are, so never bypass them and never leave a running laser. Details:
+[PILOT.md](PILOT.md).
+
 ## FAQ
 
 **How do I check an SVG before laser cutting?**

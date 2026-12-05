@@ -24,5 +24,9 @@ jobs:
           kerfkit fix examples/messy-panel.svg -o /tmp/fixed.svg
           kerfkit check /tmp/fixed.svg
           printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | kerfkit-mcp | grep -q check_laser_file
+      - name: Pilot smoke test (simulator only, read-only)
+        run: |
+          kerfkit pilot read --port sim
+          kerfkit pilot explain --port sim --profile falcon-a1
       - name: Skills and commands match the CLI and MCP tools
         run: python scripts/check_docs_fresh.py

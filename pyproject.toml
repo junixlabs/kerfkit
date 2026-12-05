@@ -32,7 +32,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dxf = ["ezdxf>=1.1"]
-dev = ["pytest>=8", "ezdxf>=1.1"]
+pilot = ["pyserial>=3.5"]
+dev = ["pytest>=8", "ezdxf>=1.1", "pyserial>=3.5"]
 
 [project.scripts]
 kerfkit = "kerfkit.cli:main"

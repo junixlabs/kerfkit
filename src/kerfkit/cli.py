@@ -166,6 +166,10 @@ def cmd_testsheet(a):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ["pilot"]:  # machine setup lives in its own parser (kerfkit.pilot.cli), opt-in extra
+        from .pilot.cli import main as pilot_main
+        return pilot_main(argv[1:])
     p = argparse.ArgumentParser(prog="kerfkit", description="Check, fix and fit laser cutting files (SVG/DXF).")
     p.add_argument("--version", action="version", version=f"kerfkit {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -243,6 +247,9 @@ def main(argv=None):
     t.add_argument("--sheet", type=_size, default=[150.0, 60.0])
     t.add_argument("--json", action="store_true")
     t.set_defaults(fn=cmd_testsheet)
+
+    sub.add_parser("pilot", help="laser machine setup, read-only by default (beta; pip install 'kerfkit[pilot]'). "
+                                 "See 'kerfkit pilot --help'")
 
     a = p.parse_args(argv)
     try:

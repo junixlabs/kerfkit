@@ -2,6 +2,14 @@
 
 All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
 
+## Unreleased
+
+- New opt-in `kerfkit pilot` (beta, `pip install "kerfkit[pilot]"`): read-only GRBL 1.1 core for diode lasers.
+  Parses status / `$$` / `$I` / `$#` / `$G` / `$N`, explains alarms, errors and every `$` setting in plain words,
+  USB serial transport, a GRBL simulator (`--port sim`), a safety gate that only lets the read-only allowlist reach
+  the machine, and a JSON-lines log of every byte. Creality Falcon A1 10W profile with sourced facts only. The
+  default `kerfkit-mcp` server is unchanged. See [PILOT.md](PILOT.md).
+
 ## 0.1.5 - 2026-12-06
 
 - `check --profile kerf-test --kerf K` now checks a slot gauge made by `kerfkit gauge` against the gauge's own five

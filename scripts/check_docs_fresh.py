@@ -14,7 +14,7 @@ DOCS = sorted((ROOT / "skills").rglob("SKILL.md")) + sorted((ROOT / "commands").
 FIT_TOOLS = {"list_projects", "get_project", "get_files", "get_preview", "check_svg", "start_project", "check_build_status",
              "apply_edit", "build_project", "send_feedback", "get_feedback_status", "create_project", "generate_box", "add_part",
              "update_part", "remove_part", "add_joint", "remove_joint", "list_parts", "check_project", "export_project",
-             "delete_project", "get_usage"}
+             "delete_project", "get_usage", "update_project_setup", "add_text"}
 
 
 def run(*args, stdin=None):

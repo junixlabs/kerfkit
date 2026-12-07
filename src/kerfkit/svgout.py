@@ -1,6 +1,7 @@
 """Write geometry back out as a plain laser SVG: millimetres, one <path> per shape, grouped by layer."""
 from __future__ import annotations
 
+import math
 from xml.sax.saxutils import quoteattr
 
 from svgpathtools import Arc, CubicBezier, Line, QuadraticBezier
@@ -32,8 +33,31 @@ def seg_d(seg) -> str:
         return f"Q{pt(seg.control)} {pt(seg.end)}"
     if isinstance(seg, Arc):
         r = seg.radius
-        return f"A{n4(r.real)},{n4(r.imag)} {n4(seg.rotation)} {int(seg.large_arc)} {int(seg.sweep)} {pt(seg.end)}"
+        rx, ry = n4(r.real), n4(r.imag)
+        if rx == ry:
+            rx = ry = n4(_semicircle_radius(seg, float(rx)))
+        return f"A{rx},{ry} {n4(seg.rotation)} {int(seg.large_arc)} {int(seg.sweep)} {pt(seg.end)}"
     raise TypeError(type(seg))
+
+
+def _rounded(z: complex) -> complex:
+    return complex(float(n4(z.real)), float(n4(z.imag)))
+
+
+def _semicircle_radius(seg, r: float) -> float:
+    """Radius to write for a circular arc so a half circle stays a half circle after rounding.
+
+    A circle comes out as two half-circle arcs. Rounding the end points and the radius to
+    4 decimals separately can leave the radius a hair longer than half the chord; with the
+    large-arc flag set, each arc then sweeps a little past 180 degrees and the two arcs
+    cross, so the outline loops on itself. When the radius is within rounding of half the
+    rounded chord, write half the chord rounded down: SVG scales a radius that is too short
+    up to exactly the half circle.
+    """
+    half = abs(_rounded(seg.end) - _rounded(seg.start)) / 2
+    if half > 0 and abs(r - half) <= 2e-4:
+        return math.floor(half * 1e4) / 1e4
+    return r
 
 
 def sub_d(segs, closed: bool) -> str:

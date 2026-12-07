@@ -1,3 +1,5 @@
+import pytest
+
 from conftest import EXAMPLES, svg
 
 from kerfkit import check_file, fix_svg
@@ -60,3 +62,16 @@ def test_kerf_offset_grows_outline(tmp_path, write):
     w0 = polys[0].bounds[2] - polys[0].bounds[0]
     w1 = polys[1].bounds[2] - polys[1].bounds[0]
     assert abs(w0 - 40.2) < 0.02 and abs(w1 - 9.8) < 0.02
+
+
+@pytest.mark.parametrize("cx,r,dpi", [(141.73, 15.5, 72), (100.123, 1, 72), (50, 80, 96)])
+def test_circle_stays_clean_after_rounding(write, cx, r, dpi):
+    # Rounding a circle's half-arc end points and radius separately used to leave the radius a
+    # hair longer than half the chord, so the two large arcs overlapped and check reported a loop.
+    body = (f'<circle cx="{cx}" cy="140.86" r="{r}" fill="none" stroke="#ff0000" stroke-width="1"/>'
+            '<rect x="1" y="1" width="281" height="281" fill="none" stroke="#ff0000"/>')
+    p = write("circle.svg", svg(body, w="283.46", h="283.46", vb="0 0 283.46 283.46"))
+    out = write("fixed.svg", fix_svg(p, dpi=dpi).svg)
+    st = {c["id"]: c["status"] for c in check_file(out)["checks"]}
+    assert st["self-intersection"] == "pass"
+    assert st["closed-paths"] == "pass"

@@ -4,6 +4,9 @@ All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+- `kerfkit fix` no longer turns a clean circle into an outline that `check` reports as self-intersecting. Rounding
+  each half-circle arc's end points and radius separately could leave the radius slightly longer than half the chord,
+  so the two arcs overlapped; the radius is now written so each arc is an exact half circle.
 - Three new skills. `laser-settings`: starting power, speed, passes and air assist from `settings-db.json`, published
   values with a source URL and confidence for every row (diode 5/10/20 W, CO2 40/60 W; plywood, basswood, MDF,
   cardstock, acrylic, leather, cork; cut, score, engrave), a `lookup.py` filter, and the test-grid workflow

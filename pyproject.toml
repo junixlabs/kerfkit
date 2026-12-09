@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kerfkit"
-version = "0.1.5"
+version = "0.1.6"
 description = "Laser cutting file checker and fixer: validate and repair SVG/DXF for laser cutters (open paths, double lines, tiny segments, kerf and slot fit), generate slot gauges and test sheets. CLI, Python, MCP server and Claude plugin."
 readme = "README.md"
 license = "MIT"

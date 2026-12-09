@@ -7,6 +7,7 @@ b=$(mktemp -d)
 cp mcpb/manifest.json "$b/"
 sed 's/^  "svgpathtools>=1.6",$/  "svgpathtools>=1.6",\n  "ezdxf>=1.1",/' pyproject.toml > "$b/pyproject.toml"
 cp README.md LICENSE "$b/"
+cp assets/icon.png "$b/icon.png"
 mkdir -p "$b/src" && cp -r src/kerfkit "$b/src/" && cp mcpb/server.py "$b/src/server.py"
 find "$b" -name __pycache__ -prune -exec rm -rf {} +
 mkdir -p dist

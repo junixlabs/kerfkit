@@ -11,7 +11,7 @@ from .kerf import (hole_diameter, kerf_from_comb, kerf_from_gauge, kerf_from_hol
 from .model import load
 from .refit import find_slots, refit_slots
 
-__version__ = "0.1.5"
+__version__ = "0.1.6"
 
 __all__ = ["PROFILES", "check_file", "fix_svg", "refit_slots", "find_slots", "slot_gauge", "test_sheet", "slot_width",
            "tab_width", "hole_diameter", "slot_verdict", "kerf_from_part", "kerf_from_hole", "kerf_from_comb",

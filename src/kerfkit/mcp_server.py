@@ -18,81 +18,140 @@ PROTOCOL = "2025-06-18"
 SUPPORTED = ("2025-06-18", "2025-03-26", "2024-11-05")
 
 _FILE = {
-    "path": {"type": "string", "description": "Path to a local .svg or .dxf file."},
-    "svg": {"type": "string", "description": "SVG text, instead of a path."},
+    "path": {"type": "string", "description": "Path to a local .svg or .dxf file on this machine. Give either path "
+                                              "or svg."},
+    "svg": {"type": "string", "description": "The SVG document as text, used instead of path (SVG only, not DXF)."},
 }
-_OUT = {"output_path": {"type": "string", "description": "Where to write the resulting SVG. If omitted, the SVG text "
-                                                         "is returned in the result."}}
+_OUT = {"output_path": {"type": "string", "description": "Local path to write the resulting SVG to. If omitted, the "
+                                                         "SVG text is returned as a second text block in the result."}}
 _NUM = lambda d: {"type": "number", "description": d}  # noqa: E731
+_RO = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
+_WRITES = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 
 TOOLS = [
     {"name": "check_laser_file",
-     "description": "Check a laser cutting file (SVG or DXF) before cutting: units and real size, colour-to-layer "
-                    "mapping (cut/score/engrave), live text, open paths, double/overlapping cut lines, tiny stray "
-                    "paths and zero-length segments, self-intersections, minimum feature/bridge width, minimum hole, "
-                    "loose islands, bed fit and slot widths against thickness and kerf. Returns pass/warn/fail per "
-                    "check with locations in mm (origin top-left).",
+     "title": "Check a laser cutting file",
+     "description": "Check an SVG or DXF laser cutting file before it goes to the laser. Read-only: the file is not "
+                    "changed. Runs these checks: units and real size, colour-to-layer mapping (cut/score/engrave), "
+                    "live text, open paths, double or overlapping cut lines, tiny stray paths and zero-length "
+                    "segments, self-intersections, minimum feature/bridge width, minimum hole, loose islands, bed fit "
+                    "and (when thickness_mm is given) slot widths against thickness and kerf. All lengths are in mm. "
+                    "Returns JSON: pass (true when nothing failed), fails, warns, summary (parts, layout_mm, "
+                    "cut_length_mm) and checks, a list of {id, status pass/warn/fail/skip, message, items with "
+                    "locations in mm from the top-left corner}. Use this first on any file; use fix_laser_svg "
+                    "afterwards to repair what it reports, and refit_slots when only the slot widths are wrong.",
+     "annotations": {"title": "Check a laser cutting file", **_RO},
      "inputSchema": {"type": "object", "properties": {
          **_FILE,
-         "profile": {"type": "string", "description": "generic (default), strict, box, tray, kerf-test, ornament, "
-                                                      "name, silhouette, engrave, layered, refit"},
-         "thickness_mm": _NUM("Sheet thickness; enables the slot-width check."),
-         "kerf_mm": _NUM("Laser kerf (full cut width)."),
-         "clearance_mm": _NUM("Wanted joint play; 0 = press fit."),
-         "min_bridge_mm": _NUM("Minimum feature / bridge width (default 1.2)."),
-         "min_hole_mm": _NUM("Minimum cut-out width (default 1.0)."),
-         "bed_mm": {"type": "array", "items": {"type": "number"}, "description": "Bed size [w, h] in mm."},
+         "profile": {"type": "string", "description": "What the file is, which sets the rules: generic (default), "
+                                                      "strict, box, tray, kerf-test, ornament, name, silhouette, "
+                                                      "engrave, layered, refit."},
+         "thickness_mm": _NUM("Measured sheet thickness in mm. Turns on the slot-width check."),
+         "kerf_mm": _NUM("Laser kerf in mm (the full width of material the beam removes, typically 0.05-0.3)."),
+         "clearance_mm": _NUM("Wanted joint play in mm; 0 = press fit (default)."),
+         "min_bridge_mm": _NUM("Narrowest feature or bridge allowed, in mm (default 1.2)."),
+         "min_hole_mm": _NUM("Narrowest cut-out allowed, in mm (default 1.0)."),
+         "bed_mm": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2,
+                    "description": "Laser bed size [width, height] in mm, for the bed-fit check."},
      }}},
     {"name": "fix_laser_svg",
-     "description": "Apply the safe automatic repairs to an SVG and write a clean millimetre SVG: real size in mm, "
+     "title": "Repair an SVG for laser cutting",
+     "description": "Apply the safe automatic repairs to an SVG and produce a clean millimetre SVG: real size in mm, "
                     "zero-length segments removed, colours mapped to cut (red hairline) / score (blue) / engrave "
                     "(black fill), fill-only shapes turned into cut outlines when unambiguous, double cuts merged, "
-                    "small gaps closed. Optional kerf compensation. Never changes bridges, holes or slot widths.",
+                    "open ends closed up to gap_max_mm. Optional kerf compensation. It never changes bridges, holes "
+                    "or slot widths. The input file is left as it is: the result goes to output_path or is "
+                    "returned as text. Returns JSON (steps taken, warnings for what is left, styles found, size_mm, "
+                    "summary) plus the SVG. SVG only; DXF files can be checked but not fixed. Run check_laser_file "
+                    "on the result to confirm; to change slot widths use refit_slots instead.",
+     "annotations": {"title": "Repair an SVG for laser cutting", **_WRITES},
      "inputSchema": {"type": "object", "properties": {
          **_FILE, **_OUT,
-         "gap_max_mm": _NUM("Close open ends up to this gap (default 0.2)."),
-         "kerf_mm": _NUM("If > 0, offset cut outlines by kerf/2 so parts come out at drawn size."),
+         "gap_max_mm": _NUM("Close open path ends that are at most this far apart, in mm (default 0.2)."),
+         "kerf_mm": _NUM("Kerf in mm. If > 0, cut outlines are offset by kerf/2 (outlines out, holes in) so parts "
+                         "come out at drawn size. Default 0 = no compensation."),
          "colour_map": {"type": "object", "additionalProperties": {"type": "string"},
                         "description": "Override the layer guess per style key, e.g. {\"stroke:#e8251b\": \"cut\"}. "
-                                       "Layers: cut, score, engrave, remove, keep."},
+                                       "Layers: cut, score, engrave, remove, keep. Style keys are listed in a "
+                                       "previous result's styles."},
      }}},
     {"name": "slot_width",
-     "description": "Slot width to draw so a sheet of this thickness fits, given the kerf: thickness + clearance - "
-                    "kerf. Optionally judge a slot already drawn (tight / ok / loose) and size a dowel hole.",
+     "title": "Slot width for a sheet and kerf",
+     "description": "Calculate the slot width to draw so a sheet of a given thickness fits once cut: thickness + "
+                    "clearance - kerf, in mm. Pure calculation, no files. Optionally judges a slot width already in "
+                    "a design (drawn_mm: tight / ok / loose, with the width it cuts at and the width to redraw at) "
+                    "and sizes a round hole for a dowel or pin. Returns JSON {draw_slot_mm, as_drawn?, "
+                    "draw_hole_for_dowel_mm?}. Use this for one number; use refit_slots to change every slot in an "
+                    "SVG, and kerf_from_test if the kerf is not known yet.",
+     "annotations": {"title": "Slot width for a sheet and kerf", **_RO},
      "inputSchema": {"type": "object", "required": ["thickness_mm"], "properties": {
-         "thickness_mm": _NUM("Measured sheet thickness."), "kerf_mm": _NUM("Kerf, default 0."),
-         "clearance_mm": _NUM("Play, default 0."), "drawn_mm": _NUM("A slot width already in the file."),
-         "dowel_mm": _NUM("Dowel / pin diameter to size a hole for.")}}},
+         "thickness_mm": _NUM("Measured sheet thickness in mm (measure with calipers; nominal 3 mm ply is often "
+                              "2.7-3.2)."),
+         "kerf_mm": _NUM("Kerf in mm (default 0)."),
+         "clearance_mm": _NUM("Wanted play in mm; 0 = press fit (default)."),
+         "drawn_mm": _NUM("A slot width already in the file, in mm, to judge."),
+         "dowel_mm": _NUM("Dowel or pin diameter in mm, to size a hole for.")}}},
     {"name": "kerf_from_test",
-     "description": "Work out the kerf from a test cut. Methods: square (hole and the square that dropped out of "
-                    "it: a=hole, b=square), part (a=drawn, b=measured), hole (a=drawn, b=measured), comb (a=drawn "
-                    "total, b=measured total, cuts=N), gauge (a=kerf the gauge was drawn for, b=offset of the snug "
-                    "notch).",
+     "title": "Kerf from a measured test cut",
+     "description": "Work out the laser kerf in mm from caliper measurements of a test cut. Pure calculation, no "
+                    "files. Methods and what a and b mean (all mm): square = a hole and the square that dropped "
+                    "out of it (a = hole width, b = square width); part = an outside part (a = drawn, b = "
+                    "measured); hole = a hole (a = drawn, b = measured); comb = a strip cut into pieces (a = drawn "
+                    "total, b = measured total of the pieces pushed together, cuts = number of cuts); gauge = a slot "
+                    "gauge from make_slot_gauge or make_test_sheet (a = kerf the gauge was drawn for, b = offset of "
+                    "the notch that holds the key snugly). Returns JSON {kerf_mm}. Feed the result to slot_width, "
+                    "refit_slots or fix_laser_svg.",
+     "annotations": {"title": "Kerf from a measured test cut", **_RO},
      "inputSchema": {"type": "object", "required": ["method", "a", "b"], "properties": {
-         "method": {"type": "string", "enum": ["square", "part", "hole", "comb", "gauge"]},
-         "a": _NUM("First measurement (mm)."), "b": _NUM("Second measurement (mm)."),
-         "cuts": {"type": "integer", "description": "Comb method: number of cuts."}}}},
+         "method": {"type": "string", "enum": ["square", "part", "hole", "comb", "gauge"],
+                    "description": "Which test was cut: square, part, hole, comb or gauge (see the tool description "
+                                   "for what a and b are)."},
+         "a": _NUM("First measurement in mm (its meaning depends on method)."),
+         "b": _NUM("Second measurement in mm (its meaning depends on method)."),
+         "cuts": {"type": "integer", "minimum": 1, "description": "Comb method only: number of cuts in the strip."}}}},
     {"name": "refit_slots",
-     "description": "Refit the closed rectangular slots of an SVG to a real sheet thickness and kerf (each slot keeps "
-                    "its centre, angle and length; only its width changes). Edge notches, tabs and finger joints are "
-                    "not moved in v0.1.",
+     "title": "Refit slots to a real sheet",
+     "description": "Redraw the closed rectangular slots of an SVG for a real sheet thickness and kerf, e.g. a "
+                    "design drawn for 3 mm that will be cut from 2.8 mm plywood. Each slot keeps its centre, angle "
+                    "and length; only its width changes, to thickness + clearance - kerf. Edge notches, tabs and "
+                    "finger joints are left as drawn. The input file is left as it is: the result goes to "
+                    "output_path or is returned as text. Returns JSON (target_mm, design_thickness_mm and whether it "
+                    "was guessed, number of slots changed, each change) plus the SVG. For a single number use "
+                    "slot_width; for general repairs use fix_laser_svg.",
+     "annotations": {"title": "Refit slots to a real sheet", **_WRITES},
      "inputSchema": {"type": "object", "required": ["thickness_mm"], "properties": {
-         **_FILE, **_OUT, "thickness_mm": _NUM("Real sheet thickness."), "kerf_mm": _NUM("Kerf."),
-         "clearance_mm": _NUM("Play."), "design_thickness_mm": _NUM("Thickness the file was drawn for (guessed if "
-                                                                    "omitted).")}}},
+         **_FILE, **_OUT,
+         "thickness_mm": _NUM("Real sheet thickness in mm, as measured."),
+         "kerf_mm": _NUM("Kerf in mm (default 0)."),
+         "clearance_mm": _NUM("Wanted play in mm; 0 = press fit (default)."),
+         "design_thickness_mm": _NUM("Thickness in mm the file was drawn for; guessed from the slots if omitted.")}}},
     {"name": "make_slot_gauge",
-     "description": "Generate a slot gauge SVG (five notches around thickness - kerf, each labelled with the kerf to "
-                    "use if it is the snug one) plus a key cut from the same sheet.",
+     "title": "Make a slot gauge",
+     "description": "Generate a slot gauge SVG for finding the right kerf on a sheet: a strip with five notches "
+                    "drawn at thickness - kerf + (-0.10, -0.05, 0, +0.05, +0.10) mm, each engraved with the kerf to "
+                    "use if it is the snug one, plus a key cut from the same sheet. Returns JSON {notches: "
+                    "[{offset_mm, drawn_mm, kerf_if_snug_mm}]} plus the SVG (or writes it to output_path). After "
+                    "cutting, read the snug notch and pass it to kerf_from_test with method gauge. Use "
+                    "make_test_sheet instead to get the gauge and a kerf square on one sheet.",
+     "annotations": {"title": "Make a slot gauge", **_WRITES},
      "inputSchema": {"type": "object", "required": ["thickness_mm"], "properties": {
-         **_OUT, "thickness_mm": _NUM("Sheet thickness."), "kerf_mm": _NUM("Kerf to centre the gauge on, "
-                                                                            "default 0.15.")}}},
+         **_OUT,
+         "thickness_mm": _NUM("Measured sheet thickness in mm."),
+         "kerf_mm": _NUM("Kerf guess in mm to centre the gauge on (default 0.15).")}}},
     {"name": "make_test_sheet",
-     "description": "Generate a small test sheet SVG (about 120 x 50 mm): slot gauge, key and a 20 mm kerf square. "
-                    "Cut it once, then use kerf_from_test.",
+     "title": "Make a kerf test sheet",
+     "description": "Generate a small kerf test sheet SVG (about 115 x 47 mm): the slot gauge and key from "
+                    "make_slot_gauge plus a 20 mm square cut from a square hole. Cut it once, then measure: the "
+                    "square method of kerf_from_test (hole and square) or its gauge method (snug notch) gives the "
+                    "kerf. Returns JSON {size_mm, gauge notches, kerf_square instructions} plus the SVG (or writes "
+                    "it to output_path). Use this when starting with a new material or machine; use make_slot_gauge "
+                    "when only the gauge is wanted.",
+     "annotations": {"title": "Make a kerf test sheet", **_WRITES},
      "inputSchema": {"type": "object", "required": ["thickness_mm"], "properties": {
-         **_OUT, "thickness_mm": _NUM("Sheet thickness."), "kerf_mm": _NUM("Kerf guess, default 0.15.")}}},
+         **_OUT,
+         "thickness_mm": _NUM("Measured sheet thickness in mm."),
+         "kerf_mm": _NUM("Kerf guess in mm to draw the gauge for (default 0.15).")}}},
 ]
-
 
 def _src(args):
     if args.get("path"):

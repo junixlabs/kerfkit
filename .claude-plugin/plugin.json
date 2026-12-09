@@ -1,7 +1,7 @@
 {
   "name": "kerfkit",
   "displayName": "kerfkit: laser file checker",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Laser cutting file checker and fixer: validate and repair SVG/DXF for laser cutters (open paths, double lines, tiny segments, kerf and slot fit), generate slot gauges and test sheets.",
   "author": { "name": "MocMakes", "url": "https://moc.thejunix.com/?via=github" },
   "homepage": "https://fit.thejunix.com/kerfkit",

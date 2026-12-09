@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "kerfkit",
   "display_name": "kerfkit: laser file checker",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "Check and fix SVG/DXF laser cutting files, work out kerf and slot widths, make slot gauges and test sheets.",
   "long_description": "kerfkit checks laser cutting files before you cut (units and real size, open paths, double cut lines, stray nodes, colours, bed fit, slot widths against thickness and kerf), applies the safe repairs to SVGs, and makes slot gauges and kerf test sheets. It reads and writes local files only and makes no network calls.",
   "author": {
@@ -16,6 +16,7 @@
   "homepage": "https://fit.thejunix.com/kerfkit",
   "documentation": "https://github.com/junixlabs/kerfkit#readme",
   "support": "https://github.com/junixlabs/kerfkit/issues",
+  "icon": "icon.png",
   "license": "MIT",
   "keywords": [
     "laser-cutting",
@@ -40,31 +41,31 @@
   "tools": [
     {
       "name": "check_laser_file",
-      "description": "Check an SVG or DXF laser file before cutting."
+      "description": "Check an SVG or DXF laser file before cutting (read-only): size, layers, open paths, double lines, bridges, holes, bed fit, slot widths. Returns pass/warn/fail per check with locations in mm."
     },
     {
       "name": "fix_laser_svg",
-      "description": "Apply the safe automatic repairs to an SVG."
+      "description": "Repair an SVG for cutting: real mm size, layer colours, double cuts merged, small gaps closed, optional kerf offset. Writes a new SVG; never changes bridges, holes or slots."
     },
     {
       "name": "slot_width",
-      "description": "Slot width to draw for a sheet thickness and kerf."
+      "description": "Slot width to draw for a sheet thickness and kerf (thickness + clearance - kerf, mm); can also judge a drawn slot and size a dowel hole."
     },
     {
       "name": "kerf_from_test",
-      "description": "Work out the kerf from a measured test cut."
+      "description": "Work out the kerf in mm from caliper measurements of a test cut (square, part, hole, comb or gauge method)."
     },
     {
       "name": "refit_slots",
-      "description": "Redraw rectangular slots for a new thickness and kerf."
+      "description": "Redraw an SVG's closed rectangular slots for a real sheet thickness and kerf; each slot keeps its centre, angle and length."
     },
     {
       "name": "make_slot_gauge",
-      "description": "Make a slot gauge SVG."
+      "description": "Make a slot gauge SVG: five notches around thickness - kerf, each labelled with the kerf to use if it is the snug one, plus a key."
     },
     {
       "name": "make_test_sheet",
-      "description": "Make a small kerf test sheet SVG."
+      "description": "Make a small kerf test sheet SVG (slot gauge, key and a 20 mm kerf square) to cut once on a new material."
     }
   ],
   "compatibility": {

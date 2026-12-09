@@ -4,9 +4,16 @@ All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+## 0.1.6 - 2026-12-09
+
+- MCP tools: each of the seven tool descriptions now says what the tool returns, the units of every input and when to
+  use it instead of its sibling tools; tools carry titles and read-only / write hints. Names and inputs are unchanged.
+- MCP bundle has an icon; `glama.json` names the maintainers for the Glama listing.
+- `fit-design` skill updated for MocMakes Fit MCP 0.6.0: hinge_pin and slide joints, shaft holes and exact_sizes,
+  `update_project_setup`, `add_text`, `corner_r`, and what `export_project` writes (#19).
 - `kerfkit fix` no longer turns a clean circle into an outline that `check` reports as self-intersecting. Rounding
   each half-circle arc's end points and radius separately could leave the radius slightly longer than half the chord,
-  so the two arcs overlapped; the radius is now written so each arc is an exact half circle.
+  so the two arcs overlapped; the radius is now written so each arc is an exact half circle (#20).
 - Three new skills. `laser-settings`: starting power, speed, passes and air assist from `settings-db.json`, published
   values with a source URL and confidence for every row (diode 5/10/20 W, CO2 40/60 W; plywood, basswood, MDF,
   cardstock, acrylic, leather, cork; cut, score, engrave), a `lookup.py` filter, and the test-grid workflow

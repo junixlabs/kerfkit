@@ -320,20 +320,47 @@ def build_tools(server: PilotServer) -> list[Tool]:
             rows = [r for r in rows if r["setting"] in want]
         return {"profile": prof.id, "settings": rows}
 
+    def not_while_moving():
+        job = server.job_state()
+        if job is not None and job.get("phase") in ("starting", "framing", "running"):
+            raise RuntimeError(f"a job is {job['phase']}: reading settings now would interleave with the stream. "
+                               "Wait until it finishes, or call stop.")
+
     def t_doctor(a):
+        not_while_moving()
         prof = a.get("profile") or (server.profile.id if server.link else None)
+        extra = {"software_s_max": a.get("software_s_max"), "job": a.get("job_path")}
         if server.link is not None and not a.get("port"):
             with server.lock:
-                return run_doctor(profile=prof, link=server.need_link())
+                return run_doctor(profile=prof, link=server.need_link(), **extra)
         port = a.get("port")
         if port and server.transport_factory:
             from .machine import open_link
             link = open_link(port, audit=server._audit(), transport=server.transport_factory(port))
             try:
-                return run_doctor(port=port, profile=prof, link=link)
+                return run_doctor(port=port, profile=prof, link=link, **extra)
             finally:
                 link.close()
-        return run_doctor(port=port, profile=prof)
+        return run_doctor(port=port, profile=prof, **extra)
+
+    def t_list_wizards(a):
+        from .wizards import list_wizards
+        return {"wizards": list_wizards(),
+                "how": "Call run_wizard with a name. It returns the steps, the next question and a diagnosis; ask the "
+                       "person the next question, then call run_wizard again with all answers so far."}
+
+    def t_run_wizard(a):
+        from .wizards import WIZARDS, run_wizard
+        name = a["name"]
+        if name not in WIZARDS:
+            raise ValueError(f"unknown wizard {name!r}; known: {', '.join(WIZARDS)}")
+        snap = None
+        if server.link is not None and WIZARDS[name].needs_machine:
+            not_while_moving()
+            from .machine import snapshot
+            with server.lock:
+                snap = snapshot(server.need_link())
+        return run_wizard(name, a.get("answers") or {}, snap)
 
     def t_grid(a):
         from .testgrid import generate_test_grid
@@ -392,13 +419,35 @@ def build_tools(server: PilotServer) -> list[Tool]:
                                                                                      "[\"$32\", \"$30\"]."}},
              handler=t_explain),
         Tool("run_doctor",
-             "Full read-only setup check, in the order a new owner needs it: port and USB driver, firmware, alarm "
-             "state, laser mode ($32), power scale ($30/$31), homing and soft limits, work area against "
-             "$130/$131, lid/door reporting, then the steps only a person can do (origin and framing, focus, air "
-             "assist, first-job safety). Each finding says what to do next.",
+             "Full read-only setup check, in the order a new owner needs it: port and USB driver, other programs "
+             "holding the port, firmware and GRBL version, alarm state and stuck switches, laser mode ($32), power "
+             "scale ($30/$31, and against the software's S-value max), homing corner, soft limits, leftover work "
+             "offsets ($#), parser state ($G), startup lines ($N), top speed in mm/min and mm/s, work area against "
+             "$130/$131, lid/door reporting, an optional G-code job, then the steps only a person can do (origin and "
+             "framing, focus, air assist, first-job safety). Each finding says what to do next.",
              {"port": _s("Port to check. If omitted, uses the open connection, or the only USB serial port."),
-              "profile": _s(PROFILE_DESC)},
+              "profile": _s(PROFILE_DESC),
+              "software_s_max": _n("The S-value max set in the person's laser software; compared with $30 (a "
+                                   "mismatch is a common cause of a weak laser)."),
+              "job_path": _s("A G-code file to read against this machine: M3 vs M4, power above $30, feed rates "
+                             "against $110/$111 (mm/s vs mm/min mix-ups), travel against $130/$131. Read only.")},
              handler=t_doctor),
+        Tool("list_wizards",
+             "List the guided wizards for common laser problems: first-cut, no-response, alarm-homing, "
+             "mirror-offset, not-firing (weak laser, $30/$32, M3/M4, mm/s vs mm/min), starting-settings and "
+             "batch-drift. Each lists its questions. Read-only.",
+             handler=t_list_wizards),
+        Tool("run_wizard",
+             "Run one wizard: returns its ordered steps (read = kerfkit reads the machine; ask = a question for "
+             "the person; do = something the PERSON does in their own laser software, such as homing or framing "
+             "with the laser off; info), the next unanswered question, and a diagnosis from the answers so far plus "
+             "the connected machine, if any. Stateless: pass every answer each time. Read-only: it never moves the "
+             "head or fires the beam, and you must not claim it did a 'do' step.",
+             {"name": _s("Wizard id from list_wizards."),
+              "answers": {"type": "object", "description": "Answers so far, question id -> value (a choice key "
+                          "from the step's options, a number, or text). 'skip' skips an optional question.",
+                          "additionalProperties": True}},
+             ("name",), handler=t_run_wizard),
         Tool("generate_test_grid",
              "Write a power x speed test grid as G-code and SVG (columns = power % of $30, rows = speed mm/min, "
              "labelled), optionally with kerfkit's slot gauge and kerf square as a second SVG. Writes files only; "

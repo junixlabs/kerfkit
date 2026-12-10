@@ -248,8 +248,13 @@ def guidance(settings: dict, profile: Profile) -> list[Check]:
 
 
 def run_doctor(port: str | None = None, profile: Profile | str | None = None, link=None, ports: list | None = None,
-               snap: dict | None = None) -> dict:
-    """Full read-only check. Pass `link` to reuse an open connection, or `port` to open one for the check."""
+               snap: dict | None = None, software_s_max: float | None = None, job: str | None = None,
+               process_names: list | None | bool = False, with_snapshot: bool = False) -> dict:
+    """Full read-only check. Pass `link` to reuse an open connection, or `port` to open one for the check.
+
+    software_s_max: the S-value max your laser software uses (compared with $30). job: a G-code file to read against
+    this machine. process_names: running program names (tests); False lists them now. with_snapshot: also return
+    the raw snapshot (for `format_paste`)."""
     prof = profile if isinstance(profile, Profile) else get_profile(profile)
     ports = list_ports() if ports is None else ports
     if port is None and link is not None:
@@ -286,10 +291,59 @@ def run_doctor(port: str | None = None, profile: Profile | str | None = None, li
         settings = {}
         if not any(c.level == "fail" for c in checks):
             checks.append(Check("connect", "Connect", "todo", "No machine was read.", "Run the doctor with a port."))
+    from .diagnose import run_extra_checks
+    if port == "sim" and process_names is False:
+        process_names = []  # the simulator holds no port
+    connected = None if snap is None and link is None else bool(snap and (snap.get("banner") or
+                                                                         snap.get("build_info")))
+    checks += run_extra_checks(snap, prof, software_s_max=software_s_max, job=job, process_names=process_names,
+                               connected=connected)
     checks += guidance(settings, prof)
     summary = {lv: sum(1 for c in checks if c.level == lv) for lv in LEVELS}
-    return {"profile": prof.id, "port": port, "summary": summary, "checks": [c.as_dict() for c in checks],
-            "note": "Read-only: nothing was written to the machine. Settings fixes are suggestions for you to type."}
+    rep = {"profile": prof.id, "port": port, "summary": summary, "checks": [c.as_dict() for c in checks],
+           "note": "Read-only: nothing was written to the machine. Settings fixes are suggestions for you to type."}
+    if with_snapshot:
+        rep["snapshot"] = snap
+    return rep
+
+
+def _coords(v) -> str:
+    if isinstance(v, tuple) and all(isinstance(x, (int, float)) for x in v):
+        return ",".join(f"{x:g}" for x in v)
+    return str(v)
+
+
+def format_paste(rep: dict) -> str:
+    """A plain-text block to paste into a forum or support ticket: machine, firmware, state, $$, offsets, parser
+    state, startup lines and the doctor's findings. Holds no personal data beyond what the controller reports."""
+    snap = rep.get("snapshot") or {}
+    bi, st = snap.get("build_info"), snap.get("status")
+    lines = ["```", f"kerfkit pilot doctor, profile {rep['profile']}"]
+    if bi:
+        lines.append("Firmware: " + " ".join(x for x in (f"Grbl {bi.version}", bi.build_date, bi.user_string,
+                                                       f"[OPT:{bi.options}]") if x))
+    elif snap.get("banner"):
+        lines.append(f"Banner: {snap['banner']}")
+    if st:
+        lines.append(f"Status: {st.raw}")
+    if snap.get("last_alarm") is not None:
+        lines.append(f"Last alarm: ALARM:{snap['last_alarm']}")
+    if snap.get("settings"):
+        lines.append("$$:")
+        lines += [f"${k}={v:g}" if isinstance(v, (int, float)) else f"${k}={v}"
+                  for k, v in sorted(snap["settings"].items())]
+    if snap.get("params"):
+        lines.append("$#: " + " ".join(f"{k}:{_coords(v)}" for k, v in snap["params"].items() if k != "PRB"))
+    if snap.get("gcode_state"):
+        lines.append("$G: " + " ".join(snap["gcode_state"]))
+    if snap.get("startup_lines") is not None:
+        lines.append("$N: " + (" ".join(f"$N{n}={v}" for n, v in sorted(snap["startup_lines"].items())) or "(none)"))
+    lines.append("Findings:")
+    for c in rep["checks"]:
+        if c["level"] in ("fail", "warn"):
+            lines.append(f"  {c['level'].upper()} {c['title']}: {c['detail']}")
+    lines.append("```")
+    return "\n".join(lines)
 
 
 def format_report(rep: dict) -> str:

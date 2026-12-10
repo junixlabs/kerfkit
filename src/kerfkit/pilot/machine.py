@@ -38,10 +38,11 @@ def _try(fn):
 
 
 def snapshot(link: GrblLink) -> dict:
-    """Everything the read-only commands can tell: status, build info, settings, offsets, parser state."""
+    """Everything the read-only commands can tell: status, build info, settings, offsets, parser state, startup lines."""
     out: dict = {"port": getattr(link, "port", None), "banner": link.banner, "errors": {}}
     for key, fn in (("status", link.status), ("build_info", link.build_info), ("settings", link.settings),
-                    ("params", link.params), ("gcode_state", link.gcode_state)):
+                    ("params", link.params), ("gcode_state", link.gcode_state),
+                    ("startup_lines", link.startup_lines)):
         val, err = _try(fn)
         out[key] = val
         if err:

@@ -4,6 +4,13 @@ All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+- `kerfkit fix` reads DXF (with the `dxf` extra) through the same loader as `check` and writes a clean mm SVG. DXF
+  layer names are the style keys (`--map 'layer:0=engrave'`); a layer named or coloured as cut/score/engrave maps
+  itself, and unrecognised layers are the cut unless a cut layer exists. It used to end in an XML ParseError (#11).
+- The CLI prints one line and exits 2 for a missing `dxf` extra or an unreadable DXF, instead of a traceback (#11).
+- `min-feature` names what failed and the narrowest failing width ("2 strip(s) narrower than 1.2 mm (narrowest
+  0.73 mm)"), not the part's widest-looking neck (#14).
+
 ## 0.1.6 - 2026-12-09
 
 - MCP tools: each of the seven tool descriptions now says what the tool returns, the units of every input and when to

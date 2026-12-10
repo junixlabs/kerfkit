@@ -254,7 +254,7 @@ def main(argv=None):
     a = p.parse_args(argv)
     try:
         return a.fn(a)
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, RuntimeError) as exc:  # bad input, missing file, missing optional extra: one line
         print(f"kerfkit: {exc}", file=sys.stderr)
         return 2
 

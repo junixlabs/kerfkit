@@ -71,3 +71,35 @@ def test_mcp_roundtrip(tmp_path):
     r = rpc("tools/call", {"name": "check_laser_file", "arguments": {"svg": "<svg"}})
     assert r["result"]["isError"]
     assert "error" in rpc("nope/nope")
+
+
+def test_cli_fix_on_dxf_and_bad_dxf_give_no_traceback(tmp_path, capsys):
+    ezdxf = __import__("pytest").importorskip("ezdxf")
+    d = ezdxf.new()
+    d.header["$INSUNITS"] = 4
+    d.modelspace().add_lwpolyline([(0, 0), (40, 0), (40, 30), (0, 30)], close=True, dxfattribs={"layer": "CUT"})
+    f = tmp_path / "p.dxf"
+    d.saveas(f)
+    assert main(["fix", str(f), "-o", str(tmp_path / "p.svg")]) == 0
+    assert "40.0 x 30.0 mm" in capsys.readouterr().out
+    bad = tmp_path / "bad.dxf"
+    bad.write_text("<svg/>")
+    assert main(["fix", str(bad), "-o", str(tmp_path / "b.svg")]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("kerfkit:") and "Traceback" not in err
+
+
+def test_cli_missing_ezdxf_is_one_line(tmp_path, capsys, monkeypatch):
+    import builtins
+    real = builtins.__import__
+
+    def no_ezdxf(name, *a, **kw):
+        if name == "ezdxf" or name.startswith("ezdxf."):
+            raise ImportError("no ezdxf")
+        return real(name, *a, **kw)
+    monkeypatch.setattr(builtins, "__import__", no_ezdxf)
+    f = tmp_path / "p.dxf"
+    f.write_text("0\nEOF\n")
+    assert main(["check", str(f)]) == 2
+    err = capsys.readouterr().err
+    assert "pip install 'kerfkit[dxf]'" in err and err.count("\n") == 1

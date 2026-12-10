@@ -27,7 +27,7 @@ from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 from svgpathtools import Line
 
-from .model import CLOSE_TOL, UNIT_TO_MM, ZERO_SEG, length_mm, parse_svg
+from .model import CLOSE_TOL, UNIT_TO_MM, ZERO_SEG, length_mm, parse_dxf, parse_svg
 from .svgout import poly_d, sub_d, write_svg
 
 COINCIDENT_TOL = 0.05  # mm: a cut path within this of a longer one is a double cut
@@ -219,20 +219,27 @@ def _at(p):
 
 def fix_svg(text_or_path, *, units=True, dpi="auto", degenerate=True, colours=True, fills=True, dedupe=True,
             gaps=True, gap_max=0.2, colour_map=None, kerf=0.0) -> FixResult:
-    """Fix one SVG (a path or the SVG text). colour_map: {style key: layer}, style keys as listed in result.styles."""
+    """Fix one SVG or DXF (a path, or SVG text). colour_map: {style key: layer}, style keys as listed in
+    result.styles. A DXF is read through the same loader as `check` (needs the `dxf` extra); its style keys are its
+    layer names ("layer:CUT"), and curves arrive as fine polylines."""
     import io
     src = text_or_path
+    is_dxf = isinstance(src, str) and not src.lstrip().startswith("<") and src.lower().endswith(".dxf")
     if isinstance(src, (bytes, str)) and (isinstance(src, bytes) or src.lstrip().startswith("<")):
         src = io.BytesIO(src if isinstance(src, bytes) else src.encode("utf-8"))
-    doc = parse_svg(src)
+    doc = _dxf_as_paths(parse_dxf(src)) if is_dxf else parse_svg(src)
     steps: list[FixStep] = []
     warnings: list[dict] = []
+    if is_dxf and doc.units_note:
+        warnings.append({"text": f"DXF {doc.units_note}. Check the size below before cutting."})
 
     # ---- units: the model is already in mm (px read at 96 DPI). 72 DPI rescales px files by 96/72.
     _, wu = length_mm(doc.width_raw)
     _, hu = length_mm(doc.height_raw)
     unit_kind = "abs" if wu in ("mm", "cm", "in", "pt", "pc") and hu in ("mm", "cm", "in", "pt", "pc") else \
         "px" if doc.width_raw else "none"
+    if is_dxf:
+        unit_kind = "abs"  # DXF coordinates are already scaled to mm by $INSUNITS; the DPI option does not apply
     k = 1.0
     if units and unit_kind != "abs" and dpi in (72, "72"):
         k = 96 / 72
@@ -274,7 +281,10 @@ def fix_svg(text_or_path, *, units=True, dpi="auto", degenerate=True, colours=Tr
                     strays += 1
                     continue
             subs.append(Sub(segs, closed))
-        key, typ, stroke, fill = style_key(e.stroke, e.fill)
+        if is_dxf:
+            key, typ, stroke, fill = f"layer:{e.names or '0'}", "layer", None, None
+        else:
+            key, typ, stroke, fill = style_key(e.stroke, e.fill)
         items.append({"e": e, "subs": subs, "key": key, "type": typ, "stroke": stroke, "fill": fill,
                       "fill_rule": e.fill_rule})
     unreadable = {t: len(v) for t, v in doc.unreadable.items() if v}
@@ -298,6 +308,8 @@ def fix_svg(text_or_path, *, units=True, dpi="auto", degenerate=True, colours=Tr
         st["from_layer"].add(it["e"].layer)
     styles = list(smap.values())
     flags = guess_layers(styles)
+    if is_dxf:
+        _guess_dxf_layers(styles, items)
     for st in styles:
         picked = (colour_map or {}).get(st["key"])
         st["layer"] = picked if picked in LAYERS else st["guess"]
@@ -515,6 +527,7 @@ def fix_svg(text_or_path, *, units=True, dpi="auto", degenerate=True, colours=Tr
                             f"{zero_segs} zero-length segment(s), {empty} empty path(s), {strays} stray node(s) "
                             f"under {STRAY_MIN} mm", "0" if degenerate else ""))
     steps.insert(0, FixStep("units", "Real size in millimetres", units, int(unit_kind != "abs" or k != 1),
+                            f"DXF $INSUNITS={doc.dxf_insunits}" if is_dxf else
                             f'width="{doc.width_raw}" height="{doc.height_raw}"',
                             f"{W:.2f} x {H:.2f} mm" if W else "mm",
                             "Pixel sizes read at 72 DPI." if k != 1 else
@@ -532,7 +545,7 @@ def fix_svg(text_or_path, *, units=True, dpi="auto", degenerate=True, colours=Tr
                 continue
             allpts.extend(s.points(1.0))
             if it["layer"] == "asis":
-                layers["asis"].append((d, it["stroke"], it["fill"]))
+                layers["asis"].append((d, it["stroke"] or ("#000000" if is_dxf else None), it["fill"]))
             else:
                 layers[it["layer"]].append(d)
     if not W and allpts:
@@ -544,6 +557,35 @@ def fix_svg(text_or_path, *, units=True, dpi="auto", degenerate=True, colours=Tr
                "score_paths": len(layers["score"]), "engrave_paths": len(layers["engrave"]),
                "unassigned_paths": len(layers["asis"])}
     return FixResult(svg, steps, warnings, styles, (W, H), summary)
+
+
+def _dxf_as_paths(doc):
+    """DXF elements carry flattened polylines only; give fix the same continuous-path form it reads from an SVG."""
+    for e in doc.elements:
+        e.paths = []
+        for sub in e.subs:
+            pts = [complex(float(x), float(y)) for x, y in sub.pts]
+            segs = [Line(a, b) for a, b in zip(pts, pts[1:])]
+            if segs:
+                e.paths.append(segs)
+    return doc
+
+
+DXF_LAYER_GUESS = {"CUT": "cut", "SCORE": "score", "ENGRAVE": "engrave", "CALIBRATION": "keep"}
+
+
+def _guess_dxf_layers(styles, items):
+    """A DXF has no colours to read: guess from the layer kerfkit's loader assigned (layer name, then ACI colour 1 =
+    cut, 5 = score). With no layer recognised as cut, unrecognised layers are the cut; otherwise they are kept."""
+    kind = {}
+    for it in items:
+        kind.setdefault(it["key"], it["e"].layer)
+    any_cut = any(v == "CUT" for v in kind.values())
+    for st in styles:
+        if st["type"] != "layer":
+            continue
+        g = DXF_LAYER_GUESS.get(kind.get(st["key"]))
+        st["guess"] = g or ("keep" if any_cut else "cut")
 
 
 def _standard(it):

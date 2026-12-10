@@ -75,3 +75,41 @@ def test_circle_stays_clean_after_rounding(write, cx, r, dpi):
     st = {c["id"]: c["status"] for c in check_file(out)["checks"]}
     assert st["self-intersection"] == "pass"
     assert st["closed-paths"] == "pass"
+
+
+def _dxf(tmp_path, layers):
+    ezdxf = __import__("pytest").importorskip("ezdxf")
+    d = ezdxf.new()
+    d.header["$INSUNITS"] = 4
+    msp = d.modelspace()
+    for layer, pts in layers:
+        msp.add_lwpolyline(pts, close=True, dxfattribs={"layer": layer})
+    f = tmp_path / "part.dxf"
+    d.saveas(f)
+    return str(f)
+
+
+def test_fix_reads_dxf_through_the_check_loader(tmp_path):
+    # issue #11: `kerfkit fix` on a DXF used to end in an XML ParseError
+    from kerfkit import check_file
+    f = _dxf(tmp_path, [("CUT", [(0, 0), (100, 0), (100, 60), (0, 60)]),
+                        ("ENGRAVE", [(10, 10), (30, 10), (30, 20), (10, 20)])])
+    r = fix_svg(f)
+    assert abs(r.size_mm[0] - 100) < 0.01 and abs(r.size_mm[1] - 60) < 0.01
+    assert {s["key"]: s["layer"] for s in r.styles} == {"layer:CUT": "cut", "layer:ENGRAVE": "engrave"}
+    assert r.summary["cut_paths"] == 1 and r.summary["engrave_paths"] == 1
+    out = tmp_path / "fixed.svg"
+    out.write_text(r.svg)
+    rep = check_file(str(out))
+    assert rep["fails"] == 0, rep
+
+
+def test_fix_dxf_unknown_layers_are_the_cut_unless_a_cut_layer_exists(tmp_path):
+    r = fix_svg(_dxf(tmp_path, [("0", [(0, 0), (50, 0), (50, 50), (0, 50)])]))
+    assert r.styles[0]["layer"] == "cut"
+    r2 = fix_svg(_dxf(tmp_path, [("CUT", [(0, 0), (50, 0), (50, 50), (0, 50)]),
+                                 ("NOTES", [(5, 5), (8, 5), (8, 8), (5, 8)])]))
+    assert {s["key"]: s["layer"] for s in r2.styles} == {"layer:CUT": "cut", "layer:NOTES": "keep"}
+    r3 = fix_svg(_dxf(tmp_path, [("0", [(0, 0), (50, 0), (50, 50), (0, 50)])]),
+                 colour_map={"layer:0": "engrave"})
+    assert r3.summary["engrave_paths"] == 1 and r3.summary["cut_paths"] == 0

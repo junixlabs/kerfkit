@@ -62,7 +62,8 @@ TOOLS = [
                     "open ends closed up to gap_max_mm. Optional kerf compensation. It never changes bridges, holes "
                     "or slot widths. The input file is left as it is: the result goes to output_path or is "
                     "returned as text. Returns JSON (steps taken, warnings for what is left, styles found, size_mm, "
-                    "summary) plus the SVG. SVG only; DXF files can be checked but not fixed. Run check_laser_file "
+                    "summary) plus the SVG. Reads SVG, or DXF by path (needs ezdxf; DXF layer names become the style "
+                    "keys, curves become fine polylines). Run check_laser_file "
                     "on the result to confirm; to change slot widths use refit_slots instead.",
      "annotations": {"title": "Repair an SVG for laser cutting", **_WRITES},
      "inputSchema": {"type": "object", "properties": {

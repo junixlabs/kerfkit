@@ -301,7 +301,10 @@ def parse_dxf(file) -> Doc:
         raise RuntimeError("DXF support needs ezdxf: pip install 'kerfkit[dxf]'") from exc
     from ezdxf import path as ezpath
 
-    dxf = ezdxf.readfile(file)
+    try:
+        dxf = ezdxf.readfile(file)
+    except ezdxf.DXFError as exc:
+        raise ValueError(f"{file}: not a readable DXF file ({exc})") from exc
     doc = Doc("dxf")
     ins = dxf.header.get("$INSUNITS", 0)
     doc.dxf_insunits = ins

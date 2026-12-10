@@ -50,6 +50,16 @@ def test_thin_bridge_fails(write):
     assert status(rep, "min-feature") == "fail"
 
 
+def test_min_feature_message_names_the_failing_width(write):
+    # issue #14: a thin strip on a wide part used to be reported with the part's (wide) narrowest neck
+    p = write("strip.svg", svg(f'<path {CUT} d="M0,0 H60 V40 H30.7 V52 H30 V40 H0 Z"/>'))
+    rep = check_file(p)
+    c = next(c for c in rep["checks"] if c["id"] == "min-feature")
+    assert c["status"] == "fail", c
+    w = min(it["width_mm"] for it in c["items"])
+    assert f"(narrowest {w:.2f} mm)" in c["message"] and "neck " not in c["message"].split("(")[1], c["message"]
+
+
 def test_slot_width_against_kerf(write):
     p = write("slots.svg", svg(f'<path {CUT} d="M0,0 H100 V60 H0 Z"/><path {CUT} d="M20,10 H23 V40 H20 Z"/>'))
     assert status(check_file(p, thickness_mm=3.0, kerf_mm=0.15), "slot-width") == "fail"

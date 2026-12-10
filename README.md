@@ -242,7 +242,7 @@ No. These are geometry checks against cut rules; machines, focus and materials v
 
 ## Honest scope (v0.1)
 
-* SVG in and out; DXF in (checks only). No DXF writing, no LightBurn/xTool project files yet.
+* SVG in and out; DXF in (`check`, and `fix` writes the result as SVG). No DXF writing, no LightBurn/xTool project files yet.
 * `refit` moves closed rectangular slots only. Edge notches, tabs and finger joints are found and reported by `check`,
   not moved.
 * `fix` writes a new, flattened SVG (one path per shape, transforms baked in). Groups, layer names and

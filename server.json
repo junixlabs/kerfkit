@@ -5,12 +5,12 @@
   "description": "Check and fix SVG/DXF laser cutting files, work out kerf and slot widths, make slot gauges.",
   "repository": { "url": "https://github.com/junixlabs/kerfkit", "source": "github" },
   "websiteUrl": "https://fit.thejunix.com/kerfkit",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/junixlabs/kerfkit/releases/download/v0.1.6/kerfkit-mcp-0.1.6.mcpb",
-      "fileSha256": "e4eb4c70091a1c44e5b61745233d64c2e819dbed4e7e92b926fbd18949688e68",
+      "identifier": "https://github.com/junixlabs/kerfkit/releases/download/v0.1.7/kerfkit-mcp-0.1.7.mcpb",
+      "fileSha256": "8071f446b5445f5db6f49ccee77c5c0af848b432af9b6506cf9dec9ecf093a9b",
       "transport": { "type": "stdio" }
     }
   ]

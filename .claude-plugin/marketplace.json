@@ -7,7 +7,7 @@
       "name": "kerfkit",
       "source": "./",
       "description": "Laser cutting file checker and fixer: validate and repair SVG/DXF for laser cutters (open paths, double lines, tiny segments, kerf and slot fit), generate slot gauges and test sheets.",
-      "version": "0.1.6"
+      "version": "0.1.7"
     }
   ]
 }

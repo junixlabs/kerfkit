@@ -2,7 +2,7 @@
   "mcpServers": {
     "kerfkit": {
       "command": "uvx",
-      "args": ["--with", "ezdxf", "--from", "git+https://github.com/junixlabs/kerfkit@v0.1.6", "kerfkit-mcp"]
+      "args": ["--with", "ezdxf", "--from", "git+https://github.com/junixlabs/kerfkit@v0.1.7", "kerfkit-mcp"]
     },
     "fit": {
       "type": "http",

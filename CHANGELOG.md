@@ -4,6 +4,8 @@ All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+## 0.1.7 - 2026-12-10
+
 - `kerfkit fix` reads DXF (with the `dxf` extra) through the same loader as `check` and writes a clean mm SVG. DXF
   layer names are the style keys (`--map 'layer:0=engrave'`); a layer named or coloured as cut/score/engrave maps
   itself, and unrecognised layers are the cut unless a cut layer exists. It used to end in an XML ParseError (#11).

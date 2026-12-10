@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "kerfkit",
   "display_name": "kerfkit: laser file checker",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Check and fix SVG/DXF laser cutting files, work out kerf and slot widths, make slot gauges and test sheets.",
   "long_description": "kerfkit checks laser cutting files before you cut (units and real size, open paths, double cut lines, stray nodes, colours, bed fit, slot widths against thickness and kerf), applies the safe repairs to SVGs, and makes slot gauges and kerf test sheets. It reads and writes local files only and makes no network calls.",
   "author": {

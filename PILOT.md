@@ -69,6 +69,52 @@ The doctor checks, in order: port and USB driver, firmware, alarm state, laser m
 then lists what only you can do at the machine: origin and framing, focus, air assist, first-job safety. It never
 writes a setting.
 
+It also looks for the problems owners report most often on forums:
+
+| Check | What it reads | What it catches |
+|---|---|---|
+| `port_busy` | running programs on this computer | LightBurn, the maker's app or a serial monitor holding the port ("connected but not responding") |
+| `grbl_version` | `$I`, banner | firmware older than GRBL 1.1: no laser mode, no dynamic power |
+| `limit_pins` | `?` (Pn:) | a limit switch that reads as pressed while idle (alarm at start, homing fails) |
+| `home_corner` | `$22`, `$23` | which corner homing goes to, and the origin to set in your software |
+| `offsets` | `$#`, `$G` | leftover G54-G59 or G92 offsets that shift every job |
+| `modal` | `$G` | inches, relative mode, or a beam left on (M3/M4 with S > 0) |
+| `startup_blocks` | `$N` | startup lines that fire the beam or move the head at every reset |
+| `s_max_match` | `$30` and `--s-max` | software S-value max not matching `$30`: the "weak laser" mismatch |
+| `speed_units` | `$110`, `$111` | top speed in mm/min and mm/s, for the "very fast, no cut" unit mix-up |
+| `job` | `--job FILE` (from disk) | M3 vs M4, power above `$30`, feeds above `$110`/`$111` or under 1 mm/s, travel outside the bed |
+
+```bash
+kerfkit pilot doctor --profile falcon-a1 --s-max 1000 --job my-job.gcode
+kerfkit pilot doctor --paste        # a plain-text block (firmware, $$, $#, $G, $N, findings) for a forum post
+```
+
+## Wizards
+
+Seven guided fixes for the problems new owners hit first. A wizard reads the machine (read-only, when you give a
+port), asks a few questions, and says what the answers point to. The steps marked **you do** (home, frame with the
+laser off, run a small test) happen in your own laser software: kerfkit has no way to move the head or fire the beam
+from a wizard.
+
+| Wizard | For |
+|---|---|
+| `first-cut` | a new machine, nothing cut yet: doctor, safety, home, focus, two-squares test, test grid, kerf |
+| `no-response` | the software says connected (or cannot connect) and nothing happens |
+| `alarm-homing` | ALARM at start, homing fails, stuck switches |
+| `mirror-offset` | mirrored, rotated, shifted or wrong size (two 10 mm squares, 100 mm apart) |
+| `not-firing` | no mark, weak marks, dark dots, or fast without cutting: `$32`, `$30` vs S-value max, M3/M4, mm/s vs mm/min |
+| `starting-settings` | a 3 x 3 grid around a starting point you take from the maker's chart or the laser-settings skill |
+| `batch-drift` | the same file worked before: settings changed (against a saved `$$`), new batch, or a weaker machine |
+
+```bash
+kerfkit pilot wizard                                   # list them
+kerfkit pilot wizard not-firing --port sim             # asks on the terminal
+kerfkit pilot wizard mirror-offset --answer result=shifted --no-input --json
+```
+
+There are no built-in power or speed numbers: `starting-settings` only brackets a value you bring, because the same
+material from two batches can need different settings.
+
 ## Test grid
 
 ```bash
@@ -141,7 +187,9 @@ Generated from the server code (kerfkit 0.1.6). Do not edit by hand.
 | `status` | default (read-only) | Live machine state (Idle, Run, Hold, Alarm, Door ...), position, feed, power and input pins. |
 | `read_settings` | default (read-only) | Read every $ setting ($$) and the firmware build info ($I) from the connected machine. |
 | `explain_settings` | default (read-only) | Explain each GRBL $ setting in plain language and flag the ones that are wrong for a diode laser (laser mode off, soft limits without homing, work area different from the machine profile ...). |
-| `run_doctor` | default (read-only) | Full read-only setup check, in the order a new owner needs it: port and USB driver, firmware, alarm state, laser mode ($32), power scale ($30/$31), homing and soft limits, work area against $130/$131, lid/door reporting, then the steps only a person can do (origin and framing, focus, air assist, first-job safety). |
+| `run_doctor` | default (read-only) | Full read-only setup check, in the order a new owner needs it: port and USB driver, other programs holding the port, firmware and GRBL version, alarm state and stuck switches, laser mode ($32), power scale ($30/$31, and against the software's S-value max), homing corner, soft limits, leftover work offsets ($#), parser state ($G), startup lines ($N), top speed in mm/min and mm/s, work area against $130/$131, lid/door reporting, an optional G-code job, then the steps only a person can do (origin and framing, focus, air assist, first-job safety). |
+| `list_wizards` | default (read-only) | List the guided wizards for common laser problems: first-cut, no-response, alarm-homing, mirror-offset, not-firing (weak laser, $30/$32, M3/M4, mm/s vs mm/min), starting-settings and batch-drift. |
+| `run_wizard` | default (read-only) | Run one wizard: returns its ordered steps (read = kerfkit reads the machine; ask = a question for the person; do = something the PERSON does in their own laser software, such as homing or framing with the laser off; info), the next unanswered question, and a diagnosis from the answers so far plus the connected machine, if any. |
 | `generate_test_grid` | default (read-only) | Write a power x speed test grid as G-code and SVG (columns = power % of $30, rows = speed mm/min, labelled), optionally with kerfkit's slot gauge and kerf square as a second SVG. |
 | `stop` | default (read-only) | Stop the machine now: feed hold, then soft reset. |
 | `frame_job` | --enable-frame | Trace the bounding box of a G-code job with the laser OFF (M5, S0 on every move) so the person can see where it will land. |
@@ -193,12 +241,31 @@ Explain each GRBL $ setting in plain language and flag the ones that are wrong f
 
 Available: **default (read-only)**.
 
-Full read-only setup check, in the order a new owner needs it: port and USB driver, firmware, alarm state, laser mode ($32), power scale ($30/$31), homing and soft limits, work area against $130/$131, lid/door reporting, then the steps only a person can do (origin and framing, focus, air assist, first-job safety). Each finding says what to do next.
+Full read-only setup check, in the order a new owner needs it: port and USB driver, other programs holding the port, firmware and GRBL version, alarm state and stuck switches, laser mode ($32), power scale ($30/$31, and against the software's S-value max), homing corner, soft limits, leftover work offsets ($#), parser state ($G), startup lines ($N), top speed in mm/min and mm/s, work area against $130/$131, lid/door reporting, an optional G-code job, then the steps only a person can do (origin and framing, focus, air assist, first-job safety). Each finding says what to do next.
 
 | argument | type | required | description |
 |---|---|---|---|
 | `port` | string |  | Port to check. If omitted, uses the open connection, or the only USB serial port. |
 | `profile` | string |  | Machine profile: creality-falcon-a1-10w, generic-grbl-diode (aliases: falcon-a1, generic). Default generic. |
+| `software_s_max` | number |  | The S-value max set in the person's laser software; compared with $30 (a mismatch is a common cause of a weak laser). |
+| `job_path` | string |  | A G-code file to read against this machine: M3 vs M4, power above $30, feed rates against $110/$111 (mm/s vs mm/min mix-ups), travel against $130/$131. Read only. |
+
+### `list_wizards`
+
+Available: **default (read-only)**.
+
+List the guided wizards for common laser problems: first-cut, no-response, alarm-homing, mirror-offset, not-firing (weak laser, $30/$32, M3/M4, mm/s vs mm/min), starting-settings and batch-drift. Each lists its questions. Read-only.
+
+### `run_wizard`
+
+Available: **default (read-only)**.
+
+Run one wizard: returns its ordered steps (read = kerfkit reads the machine; ask = a question for the person; do = something the PERSON does in their own laser software, such as homing or framing with the laser off; info), the next unanswered question, and a diagnosis from the answers so far plus the connected machine, if any. Stateless: pass every answer each time. Read-only: it never moves the head or fires the beam, and you must not claim it did a 'do' step.
+
+| argument | type | required | description |
+|---|---|---|---|
+| `name` | string | yes | Wizard id from list_wizards. |
+| `answers` | object |  | Answers so far, question id -> value (a choice key from the step's options, a number, or text). 'skip' skips an optional question. |
 
 ### `generate_test_grid`
 

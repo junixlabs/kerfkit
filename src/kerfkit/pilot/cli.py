@@ -93,13 +93,84 @@ def cmd_read(args) -> int:
 
 
 def cmd_doctor(args) -> int:
-    from .doctor import format_report, run_doctor
-    rep = run_doctor(port=args.port, profile=args.profile)
-    if args.json:
+    from .doctor import format_paste, format_report, run_doctor
+    rep = run_doctor(port=args.port, profile=args.profile, software_s_max=args.s_max, job=args.job,
+                     with_snapshot=args.paste)
+    if args.paste:
+        print(format_paste(rep))
+    elif args.json:
         _print(rep, True)
     else:
         print(format_report(rep))
     return 1 if rep["summary"]["fail"] else 0
+
+
+def _ask(step) -> str:
+    """One question on the terminal. Empty input skips an optional question."""
+    if step.get("options"):
+        keys = list(step["options"])
+        for i, k in enumerate(keys, 1):
+            print(f"   {i}. {step['options'][k]}")
+        while True:
+            raw = input("   > ").strip()
+            if raw.isdigit() and 1 <= int(raw) <= len(keys):
+                return keys[int(raw) - 1]
+            if raw in keys or (raw == "" and step.get("optional")):
+                return raw or "skip"
+            print(f"   Type 1-{len(keys)}.")
+    return input("   > ").strip() or "skip"
+
+
+def cmd_wizard(args) -> int:
+    from .wizards import WIZARDS, format_wizard, list_wizards, run_wizard
+    if not args.name:
+        rows = list_wizards()
+        if args.json:
+            _print(rows, True)
+        else:
+            for w in rows:
+                print(f"{w['id']:<18} {w['problem']}")
+            print("\nRun one: kerfkit pilot wizard NAME [--port PORT] [--answer key=value ...]")
+        return 0
+    if args.name not in WIZARDS:
+        print(f"unknown wizard {args.name!r}; known: {', '.join(WIZARDS)}", file=sys.stderr)
+        return 2
+    answers = {}
+    for item in args.answer or []:
+        k, sep, v = item.partition("=")
+        if not sep:
+            print(f"--answer takes key=value, got {item!r}", file=sys.stderr)
+            return 2
+        answers[k.strip()] = v.strip()
+    snap = None
+    if args.port:
+        from .machine import open_link, snapshot
+        link = open_link(args.port)
+        try:
+            snap = snapshot(link)
+        finally:
+            link.close()
+    rep = run_wizard(args.name, answers, snap)
+    interactive = not args.json and not args.no_input and sys.stdin.isatty()
+    asked = set()
+    while interactive:
+        step = rep["next_question"] or _next_optional(rep, asked)
+        if step is None:
+            break
+        asked.add(step["id"])
+        print(f"\n{step['text']}")
+        answers[step["id"]] = _ask(step)
+        rep = run_wizard(args.name, answers, snap)
+    if args.json:
+        _print(rep, True)
+    else:
+        print(format_wizard(rep))
+    return 0
+
+
+def _next_optional(rep, asked):
+    return next((s for s in rep["steps"] if s["kind"] == "ask" and "answer" not in s and s["id"] not in asked),
+                None)
 
 
 def _floats(text: str) -> list[float]:
@@ -162,8 +233,20 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("doctor", help="full read-only setup check with next steps")
     p.add_argument("--port", help="serial port or 'sim' (default: the only USB serial port)")
     p.add_argument("--profile", default=None, help="machine profile, e.g. falcon-a1")
+    p.add_argument("--s-max", type=float, help="your laser software's S-value max, compared with $30")
+    p.add_argument("--job", help="a G-code file to read against this machine (M3/M4, power, speed, travel)")
+    p.add_argument("--paste", action="store_true", help="print a plain-text block to paste into a forum or ticket")
     p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_doctor)
+
+    p = sub.add_parser("wizard", help="guided fixes for common problems (read-only); no name lists them")
+    p.add_argument("name", nargs="?", help="first-cut, no-response, alarm-homing, mirror-offset, not-firing, "
+                                           "starting-settings, batch-drift")
+    p.add_argument("--port", help="read the machine first (serial port or 'sim')")
+    p.add_argument("--answer", action="append", metavar="KEY=VALUE", help="answer a question up front (repeatable)")
+    p.add_argument("--no-input", action="store_true", help="do not ask on the terminal; use --answer only")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(fn=cmd_wizard)
 
     p = sub.add_parser("grid", help="write a power x speed test grid (G-code + SVG); sends nothing")
     p.add_argument("--powers", required=True, help="column powers in percent of $30, e.g. 20,30,40")

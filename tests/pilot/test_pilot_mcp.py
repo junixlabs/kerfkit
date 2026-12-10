@@ -5,7 +5,7 @@ from kerfkit.pilot.mcp_server import PilotServer, serve
 from kerfkit.pilot.transport.fake import FakeGrbl
 
 READ_ONLY_TOOLS = {"list_ports", "connect", "status", "read_settings", "explain_settings", "run_doctor",
-                   "generate_test_grid", "stop"}
+                   "generate_test_grid", "list_wizards", "run_wizard", "stop"}
 
 
 def rpc(server, method, params=None, mid=1):

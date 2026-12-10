@@ -1,6 +1,7 @@
 """A small GRBL 1.1 simulator for tests and for trying the tools without a machine (port name "sim").
 
-It answers `?`, `$$`, `$I`, `$#`, `$G`, `$N`, accepts G-code, and records everything it receives. It also records
+It answers `?`, `$$`, `$I`, `$#`, `$G`, `$N` (offsets, units and startup lines can be set by tests), accepts
+G-code, and records everything it receives. It also records
 every line during which a real machine's beam would be on (`fired`), so tests can prove that nothing reached a
 "laser on" state without passing the safety gate. Faults can be injected: alarms, door open, silence, lost cable.
 
@@ -38,6 +39,9 @@ class FakeGrbl:
         self.pos = [0.0, 0.0, 0.0]
         self.spindle, self.S, self.F, self.motion = "M5", 0.0, 0.0, "G0"
         self.absolute = True
+        self.units, self.wcs = "G21", "G54"
+        self.offsets: dict[str, tuple] = {}   # e.g. {"G54": (10.0, 5.0, 0.0), "G92": (...)}: what `$#` reports
+        self.startup: dict[int, str] = {0: "", 1: ""}   # what `$N` reports
         self.received: list[bytes] = []   # every write() call, raw
         self.lines: list[str] = []         # complete lines received
         self.realtime: list[str] = []      # realtime commands received, by name
@@ -205,12 +209,15 @@ class FakeGrbl:
         elif line == "$I":
             out = [f"[VER:{self.version}:{self.user_string}]", f"[OPT:{self.options},15,128]"]
         elif line == "$#":
-            out = [f"[{c}:0.000,0.000,0.000]" for c in ("G54", "G55", "G56", "G57", "G58", "G59", "G28", "G30",
-                                                         "G92")] + ["[TLO:0.000]", "[PRB:0.000,0.000,0.000:0]"]
+            out = [f"[{c}:" + ",".join(f"{v:.3f}" for v in self.offsets.get(c, (0.0, 0.0, 0.0))) + "]"
+                   for c in ("G54", "G55", "G56", "G57", "G58", "G59", "G28", "G30", "G92")] + \
+                  ["[TLO:0.000]", "[PRB:0.000,0.000,0.000:0]"]
         elif line == "$G":
-            out = [f"[GC:{self.motion} G54 G17 G21 G90 G94 {self.spindle} M9 T0 F{self.F:g} S{self.S:g}]"]
+            dist = "G90" if self.absolute else "G91"
+            out = [f"[GC:{self.motion} {self.wcs} G17 {self.units} {dist} G94 {self.spindle} M9 T0 F{self.F:g} "
+                   f"S{self.S:g}]"]
         elif line == "$N":
-            out = ["$N0=", "$N1="]
+            out = [f"$N{n}={v}" for n, v in sorted(self.startup.items())]
         elif line == "$X":
             if self.state == "Alarm":
                 self.state = "Idle"
@@ -252,6 +259,10 @@ class FakeGrbl:
                     self.absolute = True
                 elif g == 91:
                     self.absolute = False
+                elif g in (20, 21):
+                    self.units = f"G{g}"
+                elif g in (54, 55, 56, 57, 58, 59):
+                    self.wcs = f"G{g}"
             elif letter == "M":
                 if v in (3, 4, 5):
                     self.spindle = f"M{int(v)}"

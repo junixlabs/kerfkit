@@ -10,6 +10,15 @@ All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
 - The CLI prints one line and exits 2 for a missing `dxf` extra or an unreadable DXF, instead of a traceback (#11).
 - `min-feature` names what failed and the narrowest failing width ("2 strip(s) narrower than 1.2 mm (narrowest
   0.73 mm)"), not the part's widest-looking neck (#14).
+- `kerfkit pilot doctor`: ten more read-only checks for the problems owners report most: another program holding
+  the port, GRBL older than 1.1, a limit switch stuck pressed, the homing corner and the origin it implies, leftover
+  G54-G59/G92 offsets, inches/relative/beam-on parser state, startup lines (`$N`) that fire or move, software
+  S-value max against `$30` (`--s-max`), top speed in mm/min and mm/s, and a G-code job read against the machine
+  (`--job`: M3/M4, power above `$30`, feeds, travel). `--paste` prints a block for a forum post or ticket.
+- `kerfkit pilot wizard`: seven read-only guided fixes (first-cut, no-response, alarm-homing, mirror-offset,
+  not-firing, starting-settings, batch-drift). Steps that move or fire are the person's, in their own software.
+  MCP: `list_wizards`, `run_wizard` (stateless); `run_doctor` takes `software_s_max` and `job_path`.
+- The GRBL simulator reports offsets, units, distance mode and startup lines set by a test.
 
 ## 0.1.6 - 2026-12-09
 

@@ -4,6 +4,8 @@ All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+## 0.1.8 - 2026-12-16
+
 - New `popup-card` profile: an open cut whose two ends both sit on a score (fold) line is a pop-up hinge or step, so
   `closed-paths` passes and reports `fold_hinges`; an open cut that ends anywhere else still fails. In the other
   profiles the `closed-paths` failure says how many of the open cuts run fold to fold and suggests the profile (#23).

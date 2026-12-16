@@ -4,6 +4,17 @@ All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+- New `popup-card` profile: an open cut whose two ends both sit on a score (fold) line is a pop-up hinge or step, so
+  `closed-paths` passes and reports `fold_hinges`; an open cut that ends anywhere else still fails. In the other
+  profiles the `closed-paths` failure says how many of the open cuts run fold to fold and suggests the profile (#23).
+  Sample file: `examples/popup-card.svg`.
+- A slot gauge is checked as `kerf-test` whatever `--profile` is given, so one profile can cover a whole kit with its
+  gauge. A gauge is a file named `slot-gauge*`, `test-gauge*` or `kerf-gauge*`, or one written by `kerfkit gauge` /
+  `kerfkit testsheet`; the report carries `profile_note`. `--no-auto-gauge` (API: `check_file(..., auto_gauge=False)`)
+  checks it with the given profile (#24).
+- `kerfkit.gauge_slot_widths(thickness, kerf=None, clearance=0)`: the slot widths a kerf-test file may be drawn at,
+  the same scale `check` uses, for other tools that judge slot gauges.
+
 ## 0.1.7 - 2026-12-10
 
 - `kerfkit fix` reads DXF (with the `dxf` extra) through the same loader as `check` and writes a clean mm SVG. DXF

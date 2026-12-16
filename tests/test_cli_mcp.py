@@ -103,3 +103,32 @@ def test_cli_missing_ezdxf_is_one_line(tmp_path, capsys, monkeypatch):
     assert main(["check", str(f)]) == 2
     err = capsys.readouterr().err
     assert "pip install 'kerfkit[dxf]'" in err and err.count("\n") == 1
+
+
+def test_gauge_keeps_kerf_test_under_a_kit_profile(tmp_path, capsys):
+    gauge = str(tmp_path / "gauge.svg")
+    assert main(["gauge", "-o", gauge, "--thickness", "3", "--kerf", "0.1"]) == 0
+    capsys.readouterr()
+    kit = ["check", gauge, "--profile", "box", "--thickness", "3", "--kerf", "0.1", "--json"]
+    assert main(kit) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["profile"] == "kerf-test" and "box" in report["profile_note"]
+    slot = next(c for c in report["checks"] if c["id"] == "slot-width")
+    assert slot["metrics"]["expected_mm"] == [2.8, 2.85, 2.9, 2.95, 3.0]
+
+    assert main([*kit, "--no-auto-gauge"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["profile"] == "box" and "profile_note" not in report
+
+
+def test_gauge_found_by_name_without_the_marker(tmp_path, capsys):
+    src = tmp_path / "g.svg"
+    assert main(["gauge", "-o", str(src), "--thickness", "3", "--kerf", "0.1"]) == 0
+    capsys.readouterr()
+    text = "\n".join(line for line in src.read_text().splitlines() if "kerfkit slot gauge" not in line)
+    plain, named = tmp_path / "plain.svg", tmp_path / "slot-gauge-3mm.svg"
+    plain.write_text(text)
+    named.write_text(text)
+    args = ["--profile", "box", "--thickness", "3", "--kerf", "0.1"]
+    assert main(["check", str(plain), *args]) == 1
+    assert main(["check", str(named), *args]) == 0

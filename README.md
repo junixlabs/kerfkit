@@ -73,7 +73,10 @@ kerfkit kerf square 20.16 19.84                    # "kerf = 0.160 mm"
 
 Profiles (`--profile`) switch checks on for a kind of job: `generic` (default), `strict` (requires the colour
 convention), `box`, `tray`, `kerf-test`, `ornament` (one piece + hanging hole), `name`, `silhouette`, `engrave`
-(engrave-only files are valid), `layered`, `refit`. Every threshold is a parameter.
+(engrave-only files are valid), `layered`, `refit`, `popup-card` (an open cut whose two ends sit on score lines is a
+fold hinge, as in pop-up cards). Every threshold is a parameter. A slot gauge (`slot-gauge*`, `test-gauge*`,
+`kerf-gauge*`, or a file made by `kerfkit gauge` / `kerfkit testsheet`) is checked as `kerf-test` whatever profile you
+pass, so one `--profile box` covers a whole kit with its gauge; `--no-auto-gauge` turns that off.
 
 ## What `fix` changes, and what it never touches
 

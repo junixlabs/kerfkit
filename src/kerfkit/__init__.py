@@ -2,28 +2,61 @@
 
     from kerfkit import check_file, fix_svg, refit_slots, slot_width, slot_gauge, test_sheet
 """
+import pathlib
+import re
+
 from .check import JOBS as PROFILES
 from .check import run as _run
 from .fix import fix_svg
 from .gauge import slot_gauge, test_sheet
-from .kerf import (hole_diameter, kerf_from_comb, kerf_from_gauge, kerf_from_hole, kerf_from_part, kerf_from_square,
-                   slot_verdict, slot_width, tab_width)
+from .kerf import (gauge_slot_widths, hole_diameter, kerf_from_comb, kerf_from_gauge, kerf_from_hole, kerf_from_part,
+                   kerf_from_square, slot_verdict, slot_width, tab_width)
 from .model import load
 from .refit import find_slots, refit_slots
 
 __version__ = "0.1.7"
 
-__all__ = ["PROFILES", "check_file", "fix_svg", "refit_slots", "find_slots", "slot_gauge", "test_sheet", "slot_width",
+__all__ = ["PROFILES", "check_file", "is_slot_gauge", "fix_svg", "refit_slots", "find_slots", "slot_gauge", "test_sheet", "slot_width",
            "tab_width", "hole_diameter", "slot_verdict", "kerf_from_part", "kerf_from_hole", "kerf_from_comb",
-           "kerf_from_gauge", "kerf_from_square", "load", "__version__"]
+           "kerf_from_gauge", "kerf_from_square", "gauge_slot_widths", "load", "__version__"]
 
 
-def check_file(path, **params) -> dict:
+GAUGE_NAME = re.compile(r"^(slot|test|kerf)[-_ ]?gauge", re.I)
+GAUGE_MARK = ("kerfkit slot gauge", "kerfkit test sheet")
+
+
+def is_slot_gauge(path) -> bool:
+    """A slot gauge or test sheet: named slot-gauge* / test-gauge* / kerf-gauge*, or written by `kerfkit gauge` /
+    `kerfkit testsheet` (their SVG carries a marker comment). Its slots differ on purpose, so it is checked as kerf-test."""
+    p = pathlib.Path(path)
+    if GAUGE_NAME.match(p.name):
+        return True
+    if p.suffix.lower() != ".svg":
+        return False
+    try:
+        with open(p, encoding="utf-8", errors="ignore") as fh:
+            head = fh.read(4096)
+    except OSError:
+        return False
+    return any(m in head for m in GAUGE_MARK)
+
+
+def check_file(path, auto_gauge=True, **params) -> dict:
     """Check a cut file (SVG or DXF). params: profile (generic, strict, box, ...), thickness_mm, kerf_mm, clearance_mm,
-    min_bridge_mm, min_hole_mm, bed_mm=[w, h], expected_size_mm=[w, h], ... Returns a JSON-ready report."""
+    min_bridge_mm, min_hole_mm, bed_mm=[w, h], expected_size_mm=[w, h], ... Returns a JSON-ready report.
+
+    A slot gauge (see is_slot_gauge) is checked with the kerf-test profile whatever profile is given, so one profile
+    can be passed for a whole kit that includes its gauge; auto_gauge=False checks it with the given profile."""
     if "profile" in params:
         params["job"] = params.pop("profile")
+    asked = params.get("job") or "generic"
+    params["job"] = asked
+    auto = auto_gauge and asked != "kerf-test" and is_slot_gauge(path)
+    if auto:
+        params["job"] = "kerf-test"
     rep = _run(load(path), params)
     rep["file"] = str(path)
     rep["profile"] = rep.pop("job")
+    if auto:
+        rep["profile_note"] = f"slot gauge: checked as kerf-test instead of {asked} (its slots differ on purpose)"
     return rep

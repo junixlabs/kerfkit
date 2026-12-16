@@ -14,7 +14,7 @@ import shapely
 from shapely.geometry import LineString, LinearRing, Point, Polygon
 from shapely.ops import unary_union
 
-from .kerf import GAUGE_OFFSETS
+from .kerf import gauge_slot_widths
 from .model import CLOSE_TOL, REAL_UNITS, TINY_SEG, Doc, Sub
 
 JOIN_TOL = 0.02        # mm: loose ends closer than this join into one chain
@@ -22,6 +22,7 @@ DUP_TOL = 0.02         # mm: two cut lines closer than this along a run burn the
 DUP_MIN = 0.5          # mm: overlap longer than this is a double cut
 BRIDGE_GAP = (0.8, 3.0)  # mm: an open cut-out inside a part with an end gap this wide is held by a deliberate bridge
 STRAY_MIN = 0.5        # mm: a path shorter than this (and inside a 0.5 mm box) is a stray
+HINGE_TOL = 0.5        # mm: an open cut whose both ends are this close to a score line folds there (pop-up hinge)
 MAX_ITEMS = 25
 
 # profile -> which checks apply and how hard. strict=True requires the colour convention (red cut, blue score,
@@ -36,12 +37,14 @@ JOBS = {
     # an engrave-only file is valid (no cut lines needed)
     "engrave":      dict(strict=False, slots=False, fingers=False, min_bridge=1.2, one_piece=False, islands="warn", engrave_only=True),
     "layered":      dict(strict=False, slots=False, fingers=False, min_bridge=1.2, one_piece=False, islands="warn"),
+    # pop-up (kirigami) card: a figure's outline is left open where it folds up, so an open cut whose two ends sit on
+    # score (fold) lines is a hinge, not a broken outline
+    "popup-card":   dict(strict=False, slots=False, fingers=False, min_bridge=1.2, one_piece=False, islands="warn", hinges=True),
     "refit":        dict(strict=False, slots=True, fingers=True, min_bridge=1.2, one_piece=False, islands="warn"),
     "generic":      dict(strict=False, slots=True, fingers=False, min_bridge=1.2, one_piece=False, islands="warn"),
     # generic, but the colour convention is required (red cut, blue score, black/blue fill engrave)
     "strict":       dict(strict=True, slots=True, fingers=False, min_bridge=1.2, one_piece=False, islands="warn"),
 }
-KERF_STEPS = [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3]  # kerf-test strips: one slot per kerf step
 
 
 def r3(x):
@@ -437,7 +440,14 @@ def run(doc: Doc, params: dict) -> dict:
 
 
     # open cut lines: a slit inside a part (living hinge, relief cut) is drawn open on purpose; a broken outline is not
-    slits, broken, bridged = [], [], []
+    slits, broken, bridged, hinged = [], [], [], []
+    score_lines = [LineString(s.pts) for e in els if e.layer == "SCORE" for s in e.subs if len(s.pts) >= 2]
+    stree = shapely.STRtree(score_lines) if score_lines else None
+
+    def on_fold(p):
+        pt = Point(float(p[0]), float(p[1]))
+        return stree is not None and any(score_lines[j].distance(pt) <= HINGE_TOL
+                                         for j in stree.query(pt.buffer(HINGE_TOL)))
     mats = [p.material for p in parts]
     mtree = shapely.STRtree(mats) if mats else None
     for c in still_open:
@@ -452,13 +462,34 @@ def run(doc: Doc, params: dict) -> dict:
         # (a nearly closed outline: at least 5x as long as its gap, so a short open stroke never counts)
         elif line is not None and mtree is not None and BRIDGE_GAP[0] <= gap <= BRIDGE_GAP[1] and line.length >= 5 * gap:
             held = within()
-        (bridged if held else slits if inside else broken).append({"element": c.elements[0] if len(c.elements) == 1 else c.elements[:4],
-                                              "at": xy(c.pts[0]), "end": xy(c.pts[-1]), "gap_mm": r3(gap)})
+        item = {"element": c.elements[0] if len(c.elements) == 1 else c.elements[:4],
+                "at": xy(c.pts[0]), "end": xy(c.pts[-1]), "gap_mm": r3(gap)}
+        folds = gap > 0 and on_fold(c.pts[0]) and on_fold(c.pts[-1])
+        if folds and cfg.get("hinges"):   # pop-up: figure outlines and step cuts both run fold to fold
+            hinged.append(dict(item, note="both ends on a score (fold) line"))
+        elif held:
+            bridged.append(item)
+        elif inside:
+            slits.append(item)
+        elif folds:
+            hinged.append(dict(item, note="both ends on a score (fold) line"))
+        else:
+            broken.append(item)
+    if not cfg.get("hinges"):
+        broken += hinged   # outside the popup-card profile a fold hinge is still an open outline; say so below
     m = {"closed": len(closed_subs), "joined_from_fragments": len(joined), "open": len(broken), "slits": len(slits),
-         "bridged": len(bridged)}
+         "bridged": len(bridged), "fold_hinges": len(hinged)}
+    hint = ""
+    if hinged and not cfg.get("hinges"):
+        hint = (f" {len(hinged)} of them end on score (fold) lines at both ends, as a pop-up card's figures do: "
+                "if that is the design, check with --profile popup-card.")
     if broken:
         row = Check("closed-paths", "fail", f"{len(broken)} cut line(s) do not close (gap > {CLOSE_TOL} mm) and are not slits "
-                    "inside a part: the part stays attached to the sheet or the shape is not what it looks like.", broken + slits + bridged, m)
+                    "inside a part: the part stays attached to the sheet or the shape is not what it looks like." + hint,
+                    broken + slits + bridged, m)
+    elif hinged and not slits and not bridged:
+        row = Check("closed-paths", "pass", f"All {len(closed_subs) + len(joined)} cut outlines are closed; {len(hinged)} open cut(s) "
+                    "run from fold line to fold line on purpose (pop-up hinges and steps).", hinged, m)
     elif bridged and not slits and params.get("allow_bridges"):
         row = Check("closed-paths", "pass", f"All {len(closed_subs) + len(joined)} cut outlines are closed; {len(bridged)} cut-out(s) "
                     "are held by a bridge on purpose (allow_bridges).", metrics=m)
@@ -733,10 +764,10 @@ def check_slots(parts, params, t, kerf, clearance, tol, job, cfg) -> list:
         exp = exp_raw if isinstance(exp_raw, list) else [exp_raw]
         rule = "params.expected_slot_mm"
     elif job == "kerf-test" and params.get("kerf_mm") is not None:
-        exp = sorted({round(t - kerf + clearance + offset, 3) for offset in GAUGE_OFFSETS})
+        exp = gauge_slot_widths(t, kerf, clearance)
         rule = "sheet − kerf + clearance + gauge offset"
     elif job == "kerf-test":
-        exp = sorted({round(t + clearance - k, 3) for k in KERF_STEPS})
+        exp = gauge_slot_widths(t, None, clearance)
         rule = "sheet + clearance − kerf step"
     else:
         exp = [round(t - kerf + clearance, 3)]

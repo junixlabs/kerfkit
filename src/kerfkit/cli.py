@@ -28,7 +28,7 @@ def _size(s):
 
 
 def _print_report(rep, verbose):
-    print(f"{rep['file']}  [{rep['profile']}]")
+    print(f"{rep['file']}  [{rep['profile']}]" + (f"  ({rep['profile_note']})" if rep.get("profile_note") else ""))
     for c in rep["checks"]:
         print(f"  {ICON.get(c['status'], c['status'])}  {c['id']:<18} {c['message']}")
         if verbose or c["status"] == "fail":
@@ -45,7 +45,8 @@ def _print_report(rep, verbose):
 
 
 def cmd_check(a):
-    params = {"profile": a.profile, "min_bridge_mm": a.min_feature, "min_hole_mm": a.min_hole}
+    params = {"profile": a.profile, "min_bridge_mm": a.min_feature, "min_hole_mm": a.min_hole,
+              "auto_gauge": not a.no_auto_gauge}
     for k, v in (("thickness_mm", a.thickness), ("kerf_mm", a.kerf), ("clearance_mm", a.clearance),
                  ("bed_mm", a.bed), ("expected_size_mm", a.size), ("expected_slot_mm", a.slot)):
         if v is not None:
@@ -177,7 +178,10 @@ def main(argv=None):
     c = sub.add_parser("check", help="check SVG/DXF files before cutting")
     c.add_argument("files", nargs="+")
     c.add_argument("--profile", default="generic", help="generic, strict, box, tray, kerf-test, ornament, name, "
-                   "silhouette, engrave, layered, refit")
+                   "silhouette, engrave, layered, refit, popup-card. Slot gauges (slot-gauge*/test-gauge*/kerf-gauge* "
+                   "or made by `kerfkit gauge`/`testsheet`) are checked as kerf-test whatever the profile")
+    c.add_argument("--no-auto-gauge", action="store_true",
+                   help="check slot gauges with --profile too, instead of kerf-test")
     c.add_argument("--thickness", type=float, help="sheet thickness mm (enables the slot-width check)")
     c.add_argument("--kerf", type=float)
     c.add_argument("--clearance", type=float)

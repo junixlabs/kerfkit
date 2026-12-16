@@ -31,3 +31,10 @@ def test_gauge_rows():
     rows = K.gauge_rows(3.0, 0.15)
     assert [r["drawn_mm"] for r in rows] == [2.75, 2.8, 2.85, 2.9, 2.95]
     assert [r["kerf_if_snug_mm"] for r in rows] == [0.25, 0.2, 0.15, 0.1, 0.05]
+
+
+def test_gauge_slot_widths_one_scale():
+    from kerfkit import gauge_slot_widths
+    assert gauge_slot_widths(3, 0.1) == [2.8, 2.85, 2.9, 2.95, 3.0]
+    assert gauge_slot_widths(3) == [2.7, 2.75, 2.8, 2.85, 2.9, 2.95, 3.0]
+    assert gauge_slot_widths(2.8, 0.12, 0.05) == [2.63, 2.68, 2.73, 2.78, 2.83]

@@ -113,6 +113,18 @@ def gauge_rows(thickness: float, kerf: float, offsets=GAUGE_OFFSETS) -> list[dic
             for d in offsets]
 
 
+KERF_STEPS = (0.0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3)  # a kerf strip without a stated kerf: one slot per kerf step
+
+
+def gauge_slot_widths(thickness: float, kerf: float | None = None, clearance: float = 0.0) -> list[float]:
+    """The slot widths a kerf-test file may be drawn at: the five notches of `kerfkit gauge` drawn for `kerf`
+    (thickness - kerf + clearance + offset), or, with no kerf given, the kerf-step strip
+    (thickness + clearance - step for steps 0 ... 0.3). The one scale every checker of slot gauges should read."""
+    if kerf is not None:
+        return sorted({_r(thickness - kerf + clearance + d) for d in GAUGE_OFFSETS})
+    return sorted({_r(thickness + clearance - k) for k in KERF_STEPS})
+
+
 def compensate_offset(kerf: float) -> float:
     """How far to offset closed cut outlines so parts come out at the drawn size: kerf/2 (outlines out, holes in)."""
     return _r(kerf / 2)

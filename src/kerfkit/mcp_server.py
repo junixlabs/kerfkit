@@ -45,7 +45,9 @@ TOOLS = [
          **_FILE,
          "profile": {"type": "string", "description": "What the file is, which sets the rules: generic (default), "
                                                       "strict, box, tray, kerf-test, ornament, name, silhouette, "
-                                                      "engrave, layered, refit."},
+                                                      "engrave, layered, refit, popup-card (open cuts that run from "
+                                                      "fold line to fold line are hinges). A slot gauge is always "
+                                                      "checked as kerf-test."},
          "thickness_mm": _NUM("Measured sheet thickness in mm. Turns on the slot-width check."),
          "kerf_mm": _NUM("Laser kerf in mm (the full width of material the beam removes, typically 0.05-0.3)."),
          "clearance_mm": _NUM("Wanted joint play in mm; 0 = press fit (default)."),

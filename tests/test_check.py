@@ -102,3 +102,25 @@ def test_dxf(tmp_path):
     d.saveas(f)
     rep = check_file(f, thickness_mm=3.0)
     assert rep["pass"], rep
+
+
+def test_popup_card_hinges_need_the_profile():
+    from kerfkit.cli import main
+    rep = check_file(EXAMPLES / "popup-card.svg")
+    cp = next(c for c in rep["checks"] if c["id"] == "closed-paths")
+    assert cp["status"] == "fail" and "--profile popup-card" in cp["message"]
+    rep = check_file(EXAMPLES / "popup-card.svg", profile="popup-card")
+    cp = next(c for c in rep["checks"] if c["id"] == "closed-paths")
+    assert rep["pass"], [c for c in rep["checks"] if c["status"] == "fail"]
+    assert cp["status"] == "pass" and cp["metrics"]["fold_hinges"] == 3
+    assert main(["check", str(EXAMPLES / "popup-card.svg"), "--profile", "popup-card"]) == 0
+
+
+def test_popup_card_still_fails_an_outline_that_is_really_open(write):
+    body = ('<path d="M 0,40 L 60,40" stroke="#0000ff" fill="none"/>'
+            '<path d="M 0,0 L 60,0 L 60,80 L 0,80 Z" stroke="#ff0000" fill="none"/>'
+            '<path d="M 20,30 L 20,10 L 40,10 L 40,30" stroke="#ff0000" fill="none"/>')
+    p = write("p.svg", svg(body, "60mm", "80mm", "0 0 60 80"))
+    rep = check_file(p, profile="popup-card")
+    cp = next(c for c in rep["checks"] if c["id"] == "closed-paths")
+    assert cp["status"] == "fail" and cp["metrics"]["fold_hinges"] == 0

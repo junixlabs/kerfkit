@@ -124,3 +124,56 @@ def test_popup_card_still_fails_an_outline_that_is_really_open(write):
     rep = check_file(p, profile="popup-card")
     cp = next(c for c in rep["checks"] if c["id"] == "closed-paths")
     assert cp["status"] == "fail" and cp["metrics"]["fold_hinges"] == 0
+
+
+def _ladder_gauge(widths, length=12.0):
+    """a plate with one closed slot per width (as a slot gauge draws its notches)"""
+    body = f'<path {CUT} d="M0,0 H100 V60 H0 Z"/>'
+    for i, w in enumerate(widths):
+        x = 6 + i * 12
+        body += f'<path {CUT} d="M{x},20 h{w} v{length} h{-w} Z"/>'
+    return svg(body)
+
+
+def _slot(rep):
+    return next(c for c in rep["checks"] if c["id"] == "slot-width")
+
+
+def test_issue26_gauge_checked_at_another_kerf_passes(tmp_path):
+    from kerfkit.cli import main
+    for drawn, asked in ((0, 0.1), (0.1, 0)):
+        g = tmp_path / f"slot-gauge-k{drawn}.svg"
+        assert main(["gauge", "-o", str(g), "--thickness", "3", "--kerf", str(drawn)]) == 0
+        rep = check_file(g, thickness_mm=3, kerf_mm=asked)
+        assert _slot(rep)["status"] == "pass", _slot(rep)
+        assert _slot(rep)["metrics"]["ladder"]["notches"] == 5
+
+
+def test_issue26_seven_notch_kerf_step_gauge_passes_at_any_plausible_kerf(write):
+    # Fit's gauge: thickness - k for k = 0.00 ... 0.30 (labels = k)
+    p = write("slot-gauge-3mm.svg", _ladder_gauge([3.0 - k / 100 for k in range(0, 31, 5)]))
+    for kerf in (0.0, 0.1, 0.2, 0.3):
+        rep = check_file(p, thickness_mm=3, kerf_mm=kerf)
+        assert rep["profile"] == "kerf-test" and _slot(rep)["status"] == "pass", (kerf, _slot(rep))
+        assert _slot(rep)["metrics"]["ladder"] == {"notches": 7, "from_mm": 2.7, "to_mm": 3.0, "step_mm": 0.05}
+    assert _slot(check_file(p, thickness_mm=3))["status"] == "pass"      # no kerf: the legacy kerf-step scale
+
+
+def test_issue26_tenth_step_spacer_comb_passes(write):
+    p = write("slot-gauge-comb.svg", _ladder_gauge([2.7, 2.8, 2.9, 3.0, 3.1]))
+    assert _slot(check_file(p, thickness_mm=3, kerf_mm=0.1))["status"] == "pass"
+
+
+def test_issue26_uneven_or_off_range_gauge_still_fails(write):
+    uneven = write("slot-gauge-uneven.svg", _ladder_gauge([2.8, 2.85, 2.9, 3.05, 3.1]))
+    rep = check_file(uneven, thickness_mm=3, kerf_mm=0.1)
+    assert _slot(rep)["status"] == "fail" and "ladder" not in _slot(rep)["metrics"]
+    off = write("slot-gauge-off.svg", _ladder_gauge([2.5, 2.55, 2.6, 2.65, 2.7]))
+    rep = check_file(off, thickness_mm=3, kerf_mm=0.05)
+    assert _slot(rep)["status"] == "fail" and "does not cover 2.95 mm" in _slot(rep)["message"]
+
+
+def test_ladder_does_not_relax_other_profiles(write):
+    p = write("panel.svg", _ladder_gauge([2.8, 2.85, 2.9, 2.95, 3.0]))
+    rep = check_file(p, thickness_mm=3, kerf_mm=0.1, profile="box")
+    assert _slot(rep)["status"] == "fail"

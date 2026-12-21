@@ -14,7 +14,7 @@ import shapely
 from shapely.geometry import LineString, LinearRing, Point, Polygon
 from shapely.ops import unary_union
 
-from .kerf import gauge_slot_widths
+from .kerf import KERF_STEPS, gauge_slot_widths
 from .model import CLOSE_TOL, REAL_UNITS, TINY_SEG, Doc, Sub
 
 JOIN_TOL = 0.02        # mm: loose ends closer than this join into one chain
@@ -756,6 +756,26 @@ def skip_in_model_frame(doc, params) -> dict:
     return dict(params, skip_slots_at=[[x * k - minx, -y * k - miny] for x, y in keep])
 
 
+def gauge_ladder(widths, tol=0.01):
+    """#26: the notch widths of a slot gauge as a ladder {notches, from_mm, to_mm, step_mm}, or None when they are not one:
+    at least 3 distinct widths (within tol of each other counts once), evenly spaced (every step within 2 x tol + 0.005 mm
+    of the median step) and 0.02–0.2 mm apart."""
+    ws = sorted(float(w) for w in widths)
+    if not ws:
+        return None
+    uniq = [ws[0]]
+    for w in ws[1:]:
+        if w - uniq[-1] > tol + 1e-9:
+            uniq.append(w)
+    if len(uniq) < 3:
+        return None
+    d = [b - a for a, b in zip(uniq, uniq[1:])]
+    step = sorted(d)[len(d) // 2]
+    if not 0.02 - 1e-9 <= step <= 0.2 + 1e-9 or any(abs(x - step) > 2 * tol + 0.005 for x in d):
+        return None
+    return {"notches": len(uniq), "from_mm": r3(uniq[0]), "to_mm": r3(uniq[-1]), "step_mm": r3(step)}
+
+
 def check_slots(parts, params, t, kerf, clearance, tol, job, cfg) -> list:
     if not t:
         return [Check("slot-width", "skip", "No material thickness given: slot widths cannot be judged.")]
@@ -829,7 +849,32 @@ def check_slots(parts, params, t, kerf, clearance, tol, job, cfg) -> list:
     out = []
     m = {"expected_mm": exp, "tolerance_mm": tol, "found": len(slots), "skipped_as_kept": len(kept),
          "widths_mm": sorted({s["width_mm"] for s in slots})[:20]}
-    if not slots:
+    lad_check = None
+    if bad and job == "kerf-test" and exp_raw is None:
+        # #26: a slot gauge measures a kerf nobody knows yet, so it is not tied to the --kerf given to check: an evenly
+        # spaced ladder of notches that covers sheet − kerf + clearance (or, with no kerf, part of the plausible
+        # 0–0.3 mm kerf range) passes, whatever kerf it was drawn for and however many steps it has
+        lad = gauge_ladder([s["width_mm"] for s in slots], tol)
+        if lad:
+            m["ladder"] = lad
+            lad_txt = f"{lad['notches']} notches {lad['from_mm']:g}–{lad['to_mm']:g} mm, step {lad['step_mm']:g}"
+            lw, hw = lad["from_mm"] - tol - 1e-9, lad["to_mm"] + tol + 1e-9
+            if params.get("kerf_mm") is not None:
+                want = round(t - kerf + clearance, 3)
+                ok = lw <= want <= hw
+                need = f"{want:g} mm (sheet − kerf + clearance)"
+            else:
+                lo_k, hi_k = round(t + clearance - max(KERF_STEPS), 3), round(t + clearance, 3)
+                ok = lw <= hi_k and hw >= lo_k
+                need = f"part of {lo_k:g}–{hi_k:g} mm (sheet + clearance − a 0–{max(KERF_STEPS):g} mm kerf)"
+            if ok:
+                lad_check = Check("slot-width", "pass", f"Slot gauge: {lad_txt}, covering {need}.", metrics=m)
+            else:
+                lad_check = Check("slot-width", "fail", f"Slot gauge ({lad_txt}) does not cover {need}: the notch that "
+                                  "fits this sheet is not on the gauge.", [], m)
+    if lad_check is not None:
+        out.append(lad_check)
+    elif not slots:
         st = "fail" if job == "kerf-test" else "warn" if job == "tray" else "pass"
         out.append(Check("slot-width", st, f"No slot-like cut-outs ({lo:.1f}–{hi:.1f} mm wide) found.", metrics=m))
     elif bad:

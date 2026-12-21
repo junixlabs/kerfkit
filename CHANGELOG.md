@@ -4,6 +4,14 @@ All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+- A slot gauge is no longer tied to the `--kerf` given to `check` (#26). A gauge exists to measure a kerf you do not
+  know yet, but `slot-width` used to accept only the five notches `kerfkit gauge` would draw for that exact kerf, so a
+  gauge drawn for another kerf, or with another ladder (7 notches for k = 0.00 … 0.30 mm, a 0.1 mm step comb), failed
+  2 of 5 or 2 of 7. Now, in `kerf-test`, notches that form an evenly spaced ladder (3 or more widths, step 0.02–0.2 mm)
+  pass when the ladder covers `sheet − kerf + clearance` (or, with no kerf given, part of the 0–0.3 mm kerf range). The
+  report carries `metrics.ladder` (`notches`, `from_mm`, `to_mm`, `step_mm`). An uneven ladder, or one that misses the
+  notch for this sheet, still fails. `params.expected_slot_mm` still pins exact widths.
+
 ## 0.1.8 - 2026-12-16
 
 - New `popup-card` profile: an open cut whose two ends both sit on a score (fold) line is a pop-up hinge or step, so

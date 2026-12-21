@@ -24,9 +24,16 @@ def test_kerf_test_checks_gauge_at_its_supplied_kerf(tmp_path, capsys):
     assert slot["metrics"]["found"] == 5
     assert slot["metrics"]["expected_mm"] == [2.58, 2.63, 2.68, 2.73, 2.78]
 
-    assert main([*args, "--kerf", "0.15"]) == 1
+    # #26: a gauge drawn for 0.12 still measures a 0.15 kerf (2.65 mm is on its ladder) ...
+    assert main([*args, "--kerf", "0.15"]) == 0
     report = json.loads(capsys.readouterr().out)
-    assert next(c for c in report["checks"] if c["id"] == "slot-width")["status"] == "fail"
+    slot = next(c for c in report["checks"] if c["id"] == "slot-width")
+    assert slot["status"] == "pass" and slot["metrics"]["ladder"]["notches"] == 5
+    # ... but not a 0.4 kerf: 2.4 mm is off the gauge
+    assert main([*args, "--kerf", "0.4"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    slot = next(c for c in report["checks"] if c["id"] == "slot-width")
+    assert slot["status"] == "fail" and "does not cover 2.4 mm" in slot["message"]
 
 
 def test_kerf_test_without_kerf_keeps_legacy_ladder(tmp_path, capsys):

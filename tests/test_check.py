@@ -177,3 +177,21 @@ def test_ladder_does_not_relax_other_profiles(write):
     p = write("panel.svg", _ladder_gauge([2.8, 2.85, 2.9, 2.95, 3.0]))
     rep = check_file(p, thickness_mm=3, kerf_mm=0.1, profile="box")
     assert _slot(rep)["status"] == "fail"
+
+
+def _grid_body():
+    sq = "".join(f'<path fill="none" stroke="{c}" stroke-width="0.1" d="M{10 + 15 * i},10 h10 v10 h-10 Z"/>'
+                 for i, c in enumerate(("#ff0000", "#00ff00", "#ff00ff", "#00ffff", "#ffa500")))
+    return f'<path {CUT} d="M0,0 H100 V40 H0 Z"/>' + sq
+
+
+def test_test_grid_colours_are_settings_not_a_warning(write):
+    # a power/speed test grid draws one colour per setting on purpose: by its name, or by its marker comment
+    for name, body in (("acrylic-co2-40w-test-grid.svg", _grid_body()),
+                       ("renamed.svg", "<!-- kerfkit test grid -->" + _grid_body())):
+        rep = check_file(write(name, svg(body)))
+        lay = next(c for c in rep["checks"] if c["id"] == "layers")
+        assert lay["status"] == "pass" and lay["message"].startswith("Test grid: 4 element(s) in 4"), lay
+    # the same colours in any other file still warn
+    lay = next(c for c in check_file(write("panel.svg", svg(_grid_body())))["checks"] if c["id"] == "layers")
+    assert lay["status"] == "warn", lay

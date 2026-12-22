@@ -311,6 +311,12 @@ def run(doc: Doc, params: dict) -> dict:
     elif (unknown or filled or thick) and strict:
         st, msg = "fail", (f"{len(unknown)} element(s) not in the cut/score/engrave colours, {len(filled)} filled cut path(s), "
                            f"{len(thick)} cut stroke(s) thicker than 0.1 mm. Laser apps pick the operation by colour.")
+    elif unknown and params.get("test_grid") and not (filled or thick):
+        n_col = len({(e.stroke, e.fill) for e in unknown})
+        st, msg = "pass", (f"Test grid: {len(unknown)} element(s) in {n_col} setting colour(s), one colour per power/speed "
+                           f"setting by design; give each colour its row's settings in your laser app. "
+                           f"Layers by colour: {counts['CUT']} cut, {counts['SCORE']} score, {counts['ENGRAVE']} engrave.")
+        counts["test_grid_colours"] = n_col
     elif unknown or filled or thick:
         st, msg = "warn", (f"{len(unknown)} element(s) in other colours were read as cut/engrave by their colour; "
                            f"{len(filled)} filled and {len(thick)} thick cut paths. Check the layers in your laser app.")

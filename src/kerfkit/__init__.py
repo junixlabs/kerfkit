@@ -14,11 +14,11 @@ from .kerf import (gauge_slot_widths, hole_diameter, kerf_from_comb, kerf_from_g
 from .model import load
 from .refit import find_slots, refit_slots
 
-__version__ = "0.1.9"
+__version__ = "0.1.10"
 
 __all__ = ["PROFILES", "check_file", "is_slot_gauge", "fix_svg", "refit_slots", "find_slots", "slot_gauge", "test_sheet", "slot_width",
            "tab_width", "hole_diameter", "slot_verdict", "kerf_from_part", "kerf_from_hole", "kerf_from_comb",
-           "kerf_from_gauge", "kerf_from_square", "gauge_slot_widths", "load", "__version__"]
+           "kerf_from_gauge", "kerf_from_square", "gauge_slot_widths", "is_test_grid", "load", "__version__"]
 
 
 GAUGE_NAME = re.compile(r"^(slot|test|kerf)[-_ ]?gauge", re.I)
@@ -41,6 +41,27 @@ def is_slot_gauge(path) -> bool:
     return any(m in head for m in GAUGE_MARK)
 
 
+GRID_NAME = re.compile(r"(^|[-_ ])test[-_ ]?grid([-_ .]|$)", re.I)
+GRID_MARK = ("kerfkit test grid", "laser test grid: one colour per setting")
+
+
+def is_test_grid(path) -> bool:
+    """A power/speed test grid: a file named *test-grid* / *test_grid*, or an SVG carrying a test-grid marker comment.
+    Its squares are drawn one colour per setting on purpose (each colour is a layer in the laser app), so the layers
+    check reads those colours as settings instead of warning about them."""
+    p = pathlib.Path(path)
+    if GRID_NAME.search(p.stem):
+        return True
+    if p.suffix.lower() != ".svg":
+        return False
+    try:
+        with open(p, encoding="utf-8", errors="ignore") as fh:
+            head = fh.read(4096)
+    except OSError:
+        return False
+    return any(m in head for m in GRID_MARK)
+
+
 def check_file(path, auto_gauge=True, **params) -> dict:
     """Check a cut file (SVG or DXF). params: profile (generic, strict, box, ...), thickness_mm, kerf_mm, clearance_mm,
     min_bridge_mm, min_hole_mm, bed_mm=[w, h], expected_size_mm=[w, h], ... Returns a JSON-ready report.
@@ -52,6 +73,8 @@ def check_file(path, auto_gauge=True, **params) -> dict:
     asked = params.get("job") or "generic"
     params["job"] = asked
     auto = auto_gauge and asked != "kerf-test" and is_slot_gauge(path)
+    if params.get("test_grid") is None and is_test_grid(path):
+        params["test_grid"] = True
     if auto:
         params["job"] = "kerf-test"
     rep = _run(load(path), params)

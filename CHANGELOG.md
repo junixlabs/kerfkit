@@ -4,6 +4,14 @@ All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+## 0.1.10 - 2026-12-22
+
+- A power/speed test grid is recognised (a file named `*test-grid*`, or an SVG whose head carries the comment
+  `kerfkit test grid`): its squares are drawn one colour per setting on purpose, each colour being its own layer in the
+  laser app, so `layers` passes with "Test grid: N element(s) in M setting colour(s) …" and reports
+  `test_grid_colours` instead of warning that elements in other colours were read by their colour. The same colours in
+  any other file still warn; `strict` still fails them. `kerfkit.is_test_grid(path)` is exported.
+
 ## 0.1.9 - 2026-12-21
 
 - A slot gauge is no longer tied to the `--kerf` given to `check` (#26). A gauge exists to measure a kerf you do not

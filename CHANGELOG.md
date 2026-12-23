@@ -4,6 +4,21 @@ All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+## 0.1.11 - 2026-12-23
+
+- A slot gauge is recognised by `slot-gauge`, `test-gauge` or `kerf-gauge` as a word anywhere in its name (#29). Packs
+  number or prefix their files (`13-slot-gauge-3mm.svg`, `kit_slot_gauge_3mm.dxf`), a re-saved SVG loses the
+  `kerfkit gauge` marker comment, and a DXF only has its name, so these gauges used to be checked as `generic` and
+  failed `slot-width`. Names that start with the words keep working; `--no-auto-gauge` is still the way out.
+- A gauge for another sheet in the same run (a pack's 4, 6 or 6.35 mm gauge checked with `--thickness 3`) no longer
+  fails "No slot-like cut-outs": when its notches form a ladder, `slot-width` warns and names the thickness to check it
+  at (`metrics.ladder`). A `kerf-test` file with no slots at all still fails.
+- `kerfkit gauge` and `kerfkit testsheet` refuse a `.dxf` output name (exit 2) instead of writing SVG text into it.
+- Score test grids (#30): a file named `*score-grid*` is a test grid too, and in a test grid an open stroke in a setting
+  colour (not the cut red) is a score or line cell, not a broken cut-out. `closed-paths` warns with
+  `metrics.test_grid_open_strokes` instead of failing. Open lines in the cut colour still fail; `strict` still fails
+  setting colours.
+
 ## 0.1.10 - 2026-12-22
 
 - A power/speed test grid is recognised (a file named `*test-grid*`, or an SVG whose head carries the comment

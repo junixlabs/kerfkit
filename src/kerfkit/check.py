@@ -279,6 +279,8 @@ def run(doc: Doc, params: dict) -> dict:
     els = [e for e in doc.elements if e.layer != "CALIBRATION"]
     cal = [e for e in doc.elements if e.layer == "CALIBRATION"]
     unknown = [e for e in els if e.layer == "UNKNOWN"]
+    # a test grid's setting colours are settings, not roles: an open stroke in one is a scored/line cell (#30)
+    setting_ids = {e.id for e in unknown} if params.get("test_grid") and not strict else set()
     has_red = any(e.layer == "CUT" for e in els)
     if not strict:
         lenient_layers(doc, els)
@@ -446,7 +448,7 @@ def run(doc: Doc, params: dict) -> dict:
 
 
     # open cut lines: a slit inside a part (living hinge, relief cut) is drawn open on purpose; a broken outline is not
-    slits, broken, bridged, hinged = [], [], [], []
+    slits, broken, bridged, hinged, cells = [], [], [], [], []
     score_lines = [LineString(s.pts) for e in els if e.layer == "SCORE" for s in e.subs if len(s.pts) >= 2]
     stree = shapely.STRtree(score_lines) if score_lines else None
 
@@ -471,7 +473,9 @@ def run(doc: Doc, params: dict) -> dict:
         item = {"element": c.elements[0] if len(c.elements) == 1 else c.elements[:4],
                 "at": xy(c.pts[0]), "end": xy(c.pts[-1]), "gap_mm": r3(gap)}
         folds = gap > 0 and on_fold(c.pts[0]) and on_fold(c.pts[-1])
-        if folds and cfg.get("hinges"):   # pop-up: figure outlines and step cuts both run fold to fold
+        if setting_ids and all(el in setting_ids for el in c.elements):
+            cells.append(dict(item, note="open stroke in a test-grid setting colour: scored or line-engraved"))
+        elif folds and cfg.get("hinges"):   # pop-up: figure outlines and step cuts both run fold to fold
             hinged.append(dict(item, note="both ends on a score (fold) line"))
         elif held:
             bridged.append(item)
@@ -485,6 +489,8 @@ def run(doc: Doc, params: dict) -> dict:
         broken += hinged   # outside the popup-card profile a fold hinge is still an open outline; say so below
     m = {"closed": len(closed_subs), "joined_from_fragments": len(joined), "open": len(broken), "slits": len(slits),
          "bridged": len(bridged), "fold_hinges": len(hinged)}
+    if cells:
+        m["test_grid_open_strokes"] = len(cells)
     hint = ""
     if hinged and not cfg.get("hinges"):
         hint = (f" {len(hinged)} of them end on score (fold) lines at both ends, as a pop-up card's figures do: "
@@ -507,6 +513,11 @@ def run(doc: Doc, params: dict) -> dict:
                     f"({kinds}). Fine if intended.", slits + bridged, m)
     else:
         row = Check("closed-paths", "pass", f"All {len(closed_subs) + len(joined)} cut outlines are closed.", metrics=m)
+    if cells and row.status != "fail":
+        row.status = "warn"
+        row.message += (f" {len(cells)} open stroke(s) in test-grid setting colours are score/line cells, not cut-outs: "
+                        "give those colours a score or line setting in your laser app (a cell meant to drop out must be closed).")
+        row.items = cells + row.items
     checks.insert(closed_idx, row)
 
     # loose pieces inside cut-outs
@@ -802,6 +813,27 @@ def check_slots(parts, params, t, kerf, clearance, tol, job, cfg) -> list:
     slots, fingers = [], []
     r1 = t
     r2 = max(8.0, 2.5 * t)
+
+    def other_sheet_ladder():
+        """A gauge in a kit checked at one --thickness may be the kit's gauge for another sheet (4, 6, 6.35 mm in a 3 mm
+        run): its notches are outside lo–hi. Read every rectangular hole/edge slot 0.5–25 mm wide as a ladder."""
+        ws = []
+        for p in parts:
+            for h in p.holes:
+                s_, l_, rect_ = _rect_info(h.poly)
+                if rect_ >= 0.9 and 0.5 <= s_ <= 25 and l_ >= 1.5 * s_:
+                    ws.append(s_)
+            outer_ = p.outline.poly
+            closing_ = outer_.buffer(13, quad_segs=8, join_style="mitre").buffer(-13, quad_segs=8, join_style="mitre")
+            for g in components(closing_.difference(outer_)):
+                if g.area < 0.05:
+                    continue
+                s_, l_, rect_ = _rect_info(g)
+                mouth_ = g.exterior.difference(outer_.exterior.buffer(1e-3)).length
+                if rect_ >= 0.9 and 0.5 <= s_ <= 25 and abs(mouth_ - s_) <= 0.15 * s_ and l_ >= 0.8 * s_:
+                    ws.append(s_)
+        return gauge_ladder([r3(w) for w in ws], tol)
+
     for p in parts:
         outer = p.outline.poly
         # closed slots (holes)
@@ -882,7 +914,14 @@ def check_slots(parts, params, t, kerf, clearance, tol, job, cfg) -> list:
         out.append(lad_check)
     elif not slots:
         st = "fail" if job == "kerf-test" else "warn" if job == "tray" else "pass"
-        out.append(Check("slot-width", st, f"No slot-like cut-outs ({lo:.1f}–{hi:.1f} mm wide) found.", metrics=m))
+        lad = other_sheet_ladder() if job == "kerf-test" and exp_raw is None else None
+        if lad:
+            m["ladder"] = lad
+            out.append(Check("slot-width", "warn", f"No slots for a {t:g} mm sheet; the notches are a slot gauge for another "
+                             f"sheet ({lad['notches']} notches {lad['from_mm']:g}–{lad['to_mm']:g} mm, step {lad['step_mm']:g}): "
+                             f"check it with --thickness ~{lad['to_mm']:g}.", metrics=m))
+        else:
+            out.append(Check("slot-width", st, f"No slot-like cut-outs ({lo:.1f}–{hi:.1f} mm wide) found.", metrics=m))
     elif bad:
         out.append(Check("slot-width", "fail", f"{len(bad)} of {len(slots)} slot(s) are not {', '.join(f'{e:g}' for e in exp)} mm "
                          f"± {tol} ({rule}): the tab will be loose or will not go in.", bad, m))

@@ -14,7 +14,7 @@ from .kerf import (gauge_slot_widths, hole_diameter, kerf_from_comb, kerf_from_g
 from .model import load
 from .refit import find_slots, refit_slots
 
-__version__ = "0.1.10"
+__version__ = "0.1.11"
 
 __all__ = ["PROFILES", "check_file", "is_slot_gauge", "fix_svg", "refit_slots", "find_slots", "slot_gauge", "test_sheet", "slot_width",
            "tab_width", "hole_diameter", "slot_verdict", "kerf_from_part", "kerf_from_hole", "kerf_from_comb",
@@ -22,14 +22,18 @@ __all__ = ["PROFILES", "check_file", "is_slot_gauge", "fix_svg", "refit_slots", 
 
 
 GAUGE_NAME = re.compile(r"^(slot|test|kerf)[-_ ]?gauge", re.I)
+# the same words anywhere in the stem, as a word: packs number or prefix their files (13-slot-gauge-3mm, kit_slot_gauge)
+GAUGE_WORD = re.compile(r"(^|[-_ ])(slot|test|kerf)[-_ ]?gauge(?=[-_ .]|\d|$)", re.I)
 GAUGE_MARK = ("kerfkit slot gauge", "kerfkit test sheet")
 
 
 def is_slot_gauge(path) -> bool:
-    """A slot gauge or test sheet: named slot-gauge* / test-gauge* / kerf-gauge*, or written by `kerfkit gauge` /
-    `kerfkit testsheet` (their SVG carries a marker comment). Its slots differ on purpose, so it is checked as kerf-test."""
+    """A slot gauge or test sheet: named slot-gauge / test-gauge / kerf-gauge, or written by `kerfkit gauge` /
+    `kerfkit testsheet` (their SVG carries a marker comment). The words also count inside a longer name
+    (13-slot-gauge-3mm, kit_slot_gauge_3mm), since a re-saved SVG loses the marker and a DXF only has its name.
+    Its slots differ on purpose, so it is checked as kerf-test."""
     p = pathlib.Path(path)
-    if GAUGE_NAME.match(p.name):
+    if GAUGE_NAME.match(p.name) or GAUGE_WORD.search(p.stem):
         return True
     if p.suffix.lower() != ".svg":
         return False
@@ -41,12 +45,12 @@ def is_slot_gauge(path) -> bool:
     return any(m in head for m in GAUGE_MARK)
 
 
-GRID_NAME = re.compile(r"(^|[-_ ])test[-_ ]?grid([-_ .]|$)", re.I)
+GRID_NAME = re.compile(r"(^|[-_ ])(test|score)[-_ ]?grid([-_ .]|$)", re.I)
 GRID_MARK = ("kerfkit test grid", "laser test grid: one colour per setting")
 
 
 def is_test_grid(path) -> bool:
-    """A power/speed test grid: a file named *test-grid* / *test_grid*, or an SVG carrying a test-grid marker comment.
+    """A power/speed test grid: a file named *test-grid* / *score-grid*, or an SVG carrying a test-grid marker comment.
     Its squares are drawn one colour per setting on purpose (each colour is a layer in the laser app), so the layers
     check reads those colours as settings instead of warning about them."""
     p = pathlib.Path(path)

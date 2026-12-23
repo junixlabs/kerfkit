@@ -139,7 +139,18 @@ def cmd_refit(a):
     return 0
 
 
+def _svg_only(path):
+    """gauge/testsheet draw SVG; a .dxf name used to get SVG text that `check` then refused as "not a DXF file" (#29)."""
+    if str(path).lower().endswith(".dxf"):
+        print(f"kerfkit: {path}: this command writes SVG only; give a .svg name (convert it to DXF in your CAD app).",
+              file=sys.stderr)
+        return False
+    return True
+
+
 def cmd_gauge(a):
+    if not _svg_only(a.output):
+        return 2
     svg, rows = slot_gauge(a.thickness, a.kerf)
     with open(a.output, "w", encoding="utf-8") as fh:
         fh.write(svg)
@@ -153,6 +164,8 @@ def cmd_gauge(a):
 
 
 def cmd_testsheet(a):
+    if not _svg_only(a.output):
+        return 2
     svg, info = test_sheet(a.thickness, a.kerf, tuple(a.sheet))
     with open(a.output, "w", encoding="utf-8") as fh:
         fh.write(svg)
@@ -178,8 +191,8 @@ def main(argv=None):
     c = sub.add_parser("check", help="check SVG/DXF files before cutting")
     c.add_argument("files", nargs="+")
     c.add_argument("--profile", default="generic", help="generic, strict, box, tray, kerf-test, ornament, name, "
-                   "silhouette, engrave, layered, refit, popup-card. Slot gauges (slot-gauge*/test-gauge*/kerf-gauge* "
-                   "or made by `kerfkit gauge`/`testsheet`) are checked as kerf-test whatever the profile")
+                   "silhouette, engrave, layered, refit, popup-card. Slot gauges (slot-gauge/test-gauge/kerf-gauge anywhere in "
+                   "the name as a word, or made by `kerfkit gauge`/`testsheet`) are checked as kerf-test whatever the profile")
     c.add_argument("--no-auto-gauge", action="store_true",
                    help="check slot gauges with --profile too, instead of kerf-test")
     c.add_argument("--thickness", type=float, help="sheet thickness mm (enables the slot-width check)")

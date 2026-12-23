@@ -195,3 +195,76 @@ def test_test_grid_colours_are_settings_not_a_warning(write):
     # the same colours in any other file still warn
     lay = next(c for c in check_file(write("panel.svg", svg(_grid_body())))["checks"] if c["id"] == "layers")
     assert lay["status"] == "warn", lay
+
+
+def test_issue29_prefixed_slot_gauge_is_recognised(tmp_path):
+    # a pack numbers or prefixes its files, and a re-saved SVG has lost the marker comment: the name still counts
+    from kerfkit import is_slot_gauge
+    from kerfkit.cli import main
+    g = tmp_path / "g.svg"
+    assert main(["gauge", "-o", str(g), "--thickness", "3", "--kerf", "0.1"]) == 0
+    bare = "".join(line for line in g.read_text().splitlines(keepends=True) if "<!--" not in line)
+    for name in ("mocmakes-test-13-slot-gauge-3.0mm.svg", "kit-13-slot-gauge-3mm.svg", "kit_slot_gauge_3mm.svg",
+                 "13 kerf gauge.svg", "pack-slotgauge3mm.svg"):
+        p = tmp_path / name
+        p.write_text(bare, encoding="utf-8")
+        assert is_slot_gauge(p), name
+        rep = check_file(p, thickness_mm=3, kerf_mm=0.1)
+        assert rep["profile"] == "kerf-test" and _slot(rep)["status"] == "pass", (name, _slot(rep))
+    # a word that only contains the letters is not a gauge, and a DXF is judged by its name alone
+    for name in ("hotslot-gauges-guide.svg", "box-lid.svg", "gaugeslot.svg"):
+        q = tmp_path / name
+        q.write_text(bare, encoding="utf-8")
+        assert not is_slot_gauge(q), name
+    assert is_slot_gauge(tmp_path / "mocmakes-test-13-slot-gauge-3.2mm.dxf")
+    assert check_file(tmp_path / "kit-13-slot-gauge-3mm.svg", thickness_mm=3, kerf_mm=0.1,
+                      auto_gauge=False)["profile"] == "generic"
+
+
+def test_issue29_gauge_refuses_a_dxf_name(tmp_path, capsys):
+    from kerfkit.cli import main
+    out = tmp_path / "slot-gauge-3mm.dxf"
+    assert main(["gauge", "-o", str(out), "--thickness", "3"]) == 2
+    assert not out.exists() and "SVG only" in capsys.readouterr().err
+    assert main(["testsheet", "-o", str(tmp_path / "sheet.dxf"), "--thickness", "3"]) == 2
+
+
+def _score_grid_body(marker=True):
+    cols = ("#00E000", "#D0D000", "#FF8000", "#A00000", "#FF00FF", "#808080")
+    cells = "".join(f'<path fill="none" stroke="{c}" stroke-width="0.01" '
+                    f'd="M{5 + 15 * (i % 3)},{5 + 15 * (i // 3)} h10 v5 h-10 v5 h10"/>' for i, c in enumerate(cols))
+    return ("<!-- kerfkit test grid -->" if marker else "") + f'<path {CUT} d="M1,1 H54 V34 H1 Z"/>' + cells
+
+
+def test_issue30_score_test_grid_open_strokes_are_not_cuts(write):
+    vb = dict(w="55mm", h="35mm", vb="0 0 55 35")
+    for name, marker in (("score-test-grid.svg", True), ("mocmakes-test-10-universal-score-grid-mm.svg", False)):
+        rep = check_file(write(name, svg(_score_grid_body(marker), **vb)))
+        cp = next(c for c in rep["checks"] if c["id"] == "closed-paths")
+        assert cp["status"] == "warn" and cp["metrics"]["test_grid_open_strokes"] == 6, (name, cp)
+        assert "score/line cells" in cp["message"]
+        assert rep["pass"], (name, [c for c in rep["checks"] if c["status"] == "fail"])
+    # the same open strokes in a file that is not a test grid are still broken cut lines
+    cp = next(c for c in check_file(write("panel.svg", svg(_score_grid_body(False), **vb)))["checks"]
+              if c["id"] == "closed-paths")
+    assert cp["status"] == "fail", cp
+    # a broken outline in the cut colour inside a test grid still fails: only setting colours are settings
+    body = _score_grid_body() + f'<path {CUT} d="M40,26 h8 v6 h-8 v-2"/>'
+    cp = next(c for c in check_file(write("cut-test-grid.svg", svg(body, **vb)))["checks"] if c["id"] == "closed-paths")
+    assert cp["status"] == "fail", cp
+    # strict keeps failing setting colours
+    assert not check_file(write("strict-test-grid.svg", svg(_score_grid_body(), **vb)), profile="strict")["pass"]
+
+
+def test_issue29_gauge_for_another_sheet_in_a_kit_run_warns(write):
+    # a 3 mm kit run also meets the pack's 6 mm gauge (now recognised by its prefixed name): it is a gauge for another
+    # sheet, not a missing slot, so it warns and names the thickness to check it at
+    body = f'<path {CUT} d="M0,0 H100 V60 H0 Z"/>'
+    for i, w in enumerate((5.7, 5.8, 5.9, 6.0)):
+        body += f'<path {CUT} d="M{6 + i * 14},20 h{w} v20 h{-w} Z"/>'
+    rep = check_file(write("pack-13-slot-gauge-6.0mm.svg", svg(body)), thickness_mm=3, kerf_mm=0.1)
+    sw = _slot(rep)
+    assert rep["profile"] == "kerf-test" and sw["status"] == "warn" and "--thickness ~6." in sw["message"], sw
+    # a kerf-test file with no slots at all still fails
+    rep = check_file(write("plain-slot-gauge.svg", svg(f'<path {CUT} d="M0,0 H100 V60 H0 Z"/>')), thickness_mm=3)
+    assert _slot(rep)["status"] == "fail"

@@ -74,9 +74,13 @@ kerfkit kerf square 20.16 19.84                    # "kerf = 0.160 mm"
 Profiles (`--profile`) switch checks on for a kind of job: `generic` (default), `strict` (requires the colour
 convention), `box`, `tray`, `kerf-test`, `ornament` (one piece + hanging hole), `name`, `silhouette`, `engrave`
 (engrave-only files are valid), `layered`, `refit`, `popup-card` (an open cut whose two ends sit on score lines is a
-fold hinge, as in pop-up cards). Every threshold is a parameter. A slot gauge (`slot-gauge*`, `test-gauge*`,
-`kerf-gauge*`, or a file made by `kerfkit gauge` / `kerfkit testsheet`) is checked as `kerf-test` whatever profile you
-pass, so one `--profile box` covers a whole kit with its gauge; `--no-auto-gauge` turns that off.
+fold hinge, as in pop-up cards). Every threshold is a parameter. A slot gauge (`slot-gauge`, `test-gauge` or
+`kerf-gauge` as a word anywhere in the name, e.g. `13-slot-gauge-3mm.svg`, or a file made by `kerfkit gauge` /
+`kerfkit testsheet`) is checked as `kerf-test` whatever profile you pass, so one `--profile box` covers a whole kit with
+its gauge; `--no-auto-gauge` turns that off. A gauge for another sheet in the same run (the kit's 6 mm gauge in a 3 mm
+check) warns and names the thickness to check it at. In a test grid (`*test-grid*` / `*score-grid*`, or the
+`kerfkit test grid` comment) the colours are settings: an open stroke in a setting colour is a score cell, so it warns
+instead of failing `closed-paths`.
 
 ## What `fix` changes, and what it never touches
 

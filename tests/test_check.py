@@ -268,3 +268,63 @@ def test_issue29_gauge_for_another_sheet_in_a_kit_run_warns(write):
     # a kerf-test file with no slots at all still fails
     rep = check_file(write("plain-slot-gauge.svg", svg(f'<path {CUT} d="M0,0 H100 V60 H0 Z"/>')), thickness_mm=3)
     assert _slot(rep)["status"] == "fail"
+
+
+# ---------------------------------------------------------------- engrave-only files (dogfood 29/12: photo test failed)
+
+import kerfkit  # noqa: E402
+
+PNG = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==")
+PHOTO_BODY = (f'<image x="10" y="10" width="20" height="6" href="{PNG}"/>'
+              f'<image x="10" y="20" width="20" height="6" href="{PNG}"/>'
+              '<path d="M10 40 h5 v3 h-5 z" fill="#000000" stroke="none"/>')
+
+
+def _layers(path, **kw):
+    return {c["id"]: c for c in kerfkit.check_file(path, **kw)["checks"]}["layers"]
+
+
+def test_engrave_only_named_photo_test_passes(write):
+    p = write("diode-10w-basswood-3-mm-kerf-0.15-photo-test.svg", svg(PHOTO_BODY))
+    ly = _layers(p)
+    assert ly["status"] == "pass" and "Engrave-only" in ly["message"], ly
+    assert ly["metrics"]["images"] == 2 and ly["metrics"]["engrave_only"] is True
+    assert _layers(p, profile="strict")["status"] == "pass"
+
+
+def test_engrave_only_marker_comment_and_score_only(write):
+    p = write("panel.svg", svg("<!-- kerfkit engrave-only -->" + PHOTO_BODY))
+    assert _layers(p)["status"] == "pass"
+    q = write("lid-score-only.svg", svg('<path d="M10 10 H90" stroke="#0000FF" fill="none" stroke-width="0.1"/>'))
+    assert _layers(q)["status"] == "pass"
+
+
+def test_same_shapes_without_intent_still_fail(write):
+    # a cut file that lost its outline: fills and images left, nothing says engrave-only
+    p = write("family-photo-plaque.svg", svg(PHOTO_BODY))
+    ly = _layers(p)
+    assert ly["status"] == "fail" and "--profile engrave" in ly["message"], ly
+    # "engrave-and-cut" is a cut file: the cut lines stay required
+    assert _layers(write("name-engrave-and-cut.svg", svg(PHOTO_BODY)))["status"] == "fail"
+    # a cut profile ignores the name
+    assert _layers(write("ornament-engrave.svg", svg(PHOTO_BODY)), profile="ornament")["status"] == "fail"
+
+
+def test_engrave_only_name_with_nothing_to_laser_fails(write):
+    p = write("photo-test.svg", svg(""))
+    assert _layers(p)["status"] == "fail"
+
+
+def test_engrave_profile_accepts_raster_only(write):
+    p = write("plaque.svg", svg(f'<image x="0" y="0" width="20" height="6" href="{PNG}"/>'))
+    assert _layers(p, profile="engrave")["status"] == "pass"
+    assert _layers(p)["status"] == "fail"
+
+
+def test_engrave_word_matching():
+    yes = ["photo-test.svg", "name_engrave.svg", "lid-etch.dxf", "engraving-3mm.svg", "fold-score-only.svg", "x.raster.svg"]
+    no = ["sketch.svg", "photo-plaque.svg", "engrave-and-cut.svg", "box.svg", "retching.svg", "engraver-cut-list.svg"]
+    for n in yes:
+        assert kerfkit.is_engrave_only(n), n
+    for n in no:
+        assert not kerfkit.is_engrave_only(n), n

@@ -303,8 +303,27 @@ def run(doc: Doc, params: dict) -> dict:
             row["layer"] = "MIXED"
     counts["colours"] = colour_map
     counts["CALIBRATION"] = len(cal)
-    if not cut and cfg.get("engrave_only") and counts["ENGRAVE"] and not unknown:
-        st, msg = "pass", f"Engrave-only file: {counts['ENGRAVE']} engrave path(s), no cut lines."
+    n_img = len(doc.unreadable["image"])
+    counts["images"] = n_img
+    marked = counts["ENGRAVE"] + counts["SCORE"] + n_img
+    # engrave-only: the engrave profile, or a file that says so (is_engrave_only) checked as generic / strict.
+    # Shape alone never decides it: a cut file that lost its cut lines also has only fills and images left.
+    named = bool(params.get("engrave_intent")) and job in ("generic", "strict")
+    mark_only = not cut and marked and (cfg.get("engrave_only") or named)
+    what = (f"{n_img} raster image(s), {counts['ENGRAVE']} engrave path(s), {counts['SCORE']} score line(s)")
+    why = "its name or marker says so" if named and not cfg.get("engrave_only") else "engrave profile"
+    if mark_only and not unknown:
+        st, msg = "pass", (f"Engrave-only file ({why}): {what}, nothing to cut out. If this piece should be cut free, "
+                           "its cut outline is missing.")
+        counts["engrave_only"] = True
+    elif mark_only and not strict:
+        st, msg = "warn", (f"Engrave-only file ({why}): {what}; {len(unknown)} element(s) in other colours were read as "
+                           "engrave/score by their colour. Check the layers in your laser app.")
+        counts["engrave_only"] = True
+    elif not cut and marked:
+        st, msg = "fail", (f"No cut lines found (cut = red #FF0000 hairline, no fill); the file only has {what}. If it is "
+                           "meant to be engraved or scored only, check it with --profile engrave or say so in its name "
+                           "(photo-test, engrave, etch, score-only); if it should be cut out, its cut outline is missing.")
     elif not cut:
         st, msg = "fail", "No cut lines found (cut = red #FF0000 hairline, no fill)."
     elif misnamed:

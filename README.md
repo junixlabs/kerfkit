@@ -81,6 +81,10 @@ its gauge; `--no-auto-gauge` turns that off. A gauge for another sheet in the sa
 check) warns and names the thickness to check it at. In a test grid (`*test-grid*` / `*score-grid*`, or the
 `kerfkit test grid` comment) the colours are settings: an open stroke in a setting colour is a score cell, so it warns
 instead of failing `closed-paths`.
+An engrave-only file (`engrave`, `etch`, `raster`, `photo-test`, `score-only` or `mark-only` as a word in its name and
+no `cut` beside it, e.g. `photo-test.svg`, or the comment `kerfkit engrave-only` in the SVG head) passes `layers`
+without cut lines when it has something to engrave or score, under `generic` and `strict` as under `--profile engrave`.
+Fills or raster images alone are not enough: a cut file that lost its cut outline looks the same and still fails.
 
 ## What `fix` changes, and what it never touches
 

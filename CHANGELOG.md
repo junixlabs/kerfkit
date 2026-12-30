@@ -4,6 +4,20 @@ All notable changes to kerfkit. Versions follow [SemVer](https://semver.org/).
 
 ## Unreleased
 
+## 0.1.12 - 2026-12-30
+
+- An engrave-only file no longer fails `layers` with "No cut lines found" when it says what it is: `engrave`,
+  `engraving`, `etch`, `raster`, `photo-test`, `score-only` or `mark-only` as a word in its name (with no `cut` beside
+  it, so `engrave-and-cut.svg` still needs its cut lines), or the comment `kerfkit engrave-only` in the SVG head. Under
+  `generic` and `strict` it then passes like `--profile engrave`, with the count of raster images, engrave paths and
+  score lines and a note that a piece meant to be cut free has lost its outline (`metrics.engrave_only`,
+  `metrics.images`). Found on a generated photo engraving test (16 raster swatches, no cut lines) that failed the gate.
+- Shape alone never makes a file engrave-only: fills and raster images with no cut lines and nothing in the name still
+  fail, because a cut file that lost its outline looks the same. The message now says so and names `--profile engrave`
+  and the name words. A cut profile (`ornament`, `box`, ...) ignores the name, and a file with nothing to laser fails.
+- `--profile engrave` also passes files that only hold raster images or score lines (it used to need a vector engrave
+  path). `kerfkit.is_engrave_only(path)` is exported.
+
 ## 0.1.11 - 2026-12-23
 
 - A slot gauge is recognised by `slot-gauge`, `test-gauge` or `kerf-gauge` as a word anywhere in its name (#29). Packs
